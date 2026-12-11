@@ -48,6 +48,7 @@ def fetch_page(args, offset):
         str(args.page_limit),
         "--page-offset",
         str(offset),
+        "--page-count-total",
         "--dehydrated=false",
         "-o",
         "json",

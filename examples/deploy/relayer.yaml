@@ -1,5 +1,5 @@
-# HA RelayMiner relayer, Mainnet. Replace REPLACE_WITH_YOUR_SERVICE_ID with
-# your registered service ID before validating or starting.
+# HA RelayMiner relayer, Mainnet. Substitute your registered service ID
+# for the service ID placeholder before validating or starting.
 # Validate: pocket-relay-miner relayer validate --config examples/deploy/relayer.yaml --check-stake
 listen_addr: "0.0.0.0:8080"
 redis:

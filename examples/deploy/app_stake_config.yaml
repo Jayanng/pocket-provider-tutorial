@@ -1,4 +1,4 @@
-# Replace the service ID. Re-read the live application min_stake first:
+# Substitute your service ID. Re-read the live application min_stake first:
 # pocketd query application params --network=main -o json
 stake_amount: 1000000000upokt
 service_ids:

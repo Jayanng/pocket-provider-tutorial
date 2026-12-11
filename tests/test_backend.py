@@ -610,22 +610,54 @@ class BackendTest(unittest.TestCase):
         )
         self.assertEqual(spec["info"]["version"], backend.VERSION)
         paths = spec["paths"]
-        for path in ("/", "/v1/fingerprint", "/v1/health", "/v1/version"):
-            self.assertIn(path, paths)
-            for operation in paths[path].values():
-                for status in ("400", "404", "405", "500", "503"):
-                    self.assertIn(status, operation["responses"], path)
-        self.assertIn("200", paths["/"]["get"]["responses"])
+        correct = {
+            "/": "get",
+            "/v1/version": "get",
+            "/v1/health": "get",
+            "/v1/fingerprint": "post",
+        }
+        for path, method in correct.items():
+            self.assertEqual(set(paths[path]), {method}, path)
+            for name, operation in paths[path].items():
+                responses = operation["responses"]
+                # No operation on a known path can return 404, and every
+                # operation declares the parser-level default response.
+                self.assertNotIn("404", responses, (path, name))
+                self.assertIn("default", responses, (path, name))
+                default_description = responses["default"]["description"]
+                for code in ("400", "405", "414", "431", "501", "505"):
+                    self.assertIn(code, default_description, (path, name))
+                for response in responses.values():
+                    headers = response.get("headers", {})
+                    self.assertIn("Cache-Control", headers, (path, name))
+                    self.assertIn(
+                        "X-Content-Type-Options", headers, (path, name)
+                    )
+                self.assertIn(
+                    "Allow", responses["default"]["headers"], (path, name)
+                )
+            self.assertIn("200", paths[path][method]["responses"], path)
+            self.assertNotIn("405", paths[path][method]["responses"], path)
         fingerprint_responses = paths["/v1/fingerprint"]["post"]["responses"]
         for status in ("200", "400", "413", "415", "429", "500", "503"):
             self.assertIn(status, fingerprint_responses)
+        self.assertIn(
+            "Retry-After", fingerprint_responses["429"]["headers"]
+        )
+        self.assertIn(
+            "Retry-After", fingerprint_responses["503"]["headers"]
+        )
         for probe in ("/v1/health", "/v1/version"):
-            self.assertNotIn("429", paths[probe]["get"]["responses"])
+            for operation in paths[probe].values():
+                self.assertNotIn("429", operation["responses"], probe)
         health_503 = paths["/v1/health"]["get"]["responses"]["503"]
         schemas = health_503["content"]["application/json"]["schema"]["oneOf"]
         self.assertIn(
             {"$ref": "#/components/schemas/HealthError"}, schemas
         )
+        self.assertIn({"$ref": "#/components/schemas/Error"}, schemas)
+        self.assertIn("Retry-After", health_503["headers"])
+        self.assertIn("self-test", health_503["description"])
         health_error = spec["components"]["schemas"]["HealthError"]
         self.assertEqual(
             health_error["properties"]["status"]["enum"], ["error"]
@@ -636,6 +668,142 @@ class BackendTest(unittest.TestCase):
         error_properties = spec["components"]["schemas"]["Error"]["properties"]
         self.assertIn("max_bytes", error_properties)
         self.assertIn("path", error_properties)
+
+    def test_reject_drain_is_capped_with_continuous_sender(self):
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, max_connections=1
+        )
+        try:
+            self.assertTrue(server.connection_slots.acquire(blocking=False))
+            client, accepted = socket.socketpair()
+            stop = threading.Event()
+
+            def flood():
+                chunk = b"x" * 65536
+                while not stop.is_set():
+                    try:
+                        client.sendall(chunk)
+                    except OSError:
+                        return
+
+            sender = threading.Thread(target=flood, daemon=True)
+            sender.start()
+            try:
+                started = time.monotonic()
+                server.process_request(accepted, ("127.0.0.1", 12345))
+                elapsed = time.monotonic() - started
+            finally:
+                stop.set()
+                client.close()
+                server.connection_slots.release()
+            # The accept path must return promptly however much the
+            # rejected client keeps sending.
+            self.assertLess(elapsed, 2)
+        finally:
+            server.server_close()
+
+    def test_slow_trickle_hits_overall_request_deadline(self):
+        original = backend.REQUEST_DEADLINE
+        backend.REQUEST_DEADLINE = 0.6
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", self.port), timeout=5
+            ) as sock:
+                sock.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\n")
+                started = time.monotonic()
+                closed = False
+                sock.settimeout(5)
+                try:
+                    while time.monotonic() - started < 4:
+                        # One byte well inside every per-read timeout.
+                        # Only the overall deadline can end this.
+                        try:
+                            sock.sendall(b"X")
+                        except OSError:
+                            closed = True
+                            break
+                        sock.settimeout(0.15)
+                        try:
+                            data = sock.recv(65536)
+                            if not data:
+                                closed = True
+                                break
+                        except socket.timeout:
+                            continue
+                        except ConnectionResetError:
+                            closed = True
+                            break
+                finally:
+                    elapsed = time.monotonic() - started
+                self.assertTrue(closed)
+                self.assertLess(elapsed, 3)
+        finally:
+            backend.REQUEST_DEADLINE = original
+
+    def test_access_log_covers_parse_errors_and_connection_limit(self):
+        env = dict(os.environ)
+        env.update(
+            {
+                "SERVICE_ID": "text-fingerprint-test",
+                "HOST": "127.0.0.1",
+                "PORT": "0",
+                "MAX_CONNECTIONS": "1",
+            }
+        )
+        process = subprocess.Popen(
+            [sys.executable, str(ROOT / "examples" / "backend.py")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        try:
+            line = process.stdout.readline()
+            port = int(line.rsplit(":", 1)[1])
+            # Hold the only connection slot with partial headers, then a
+            # second connection must get the logged 503 refusal.
+            slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+            try:
+                slow.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\n")
+                time.sleep(0.3)
+                data, closed = self.raw_until_close(
+                    b"GET /v1/health HTTP/1.1\r\nHost: x\r\n\r\n",
+                    port=port,
+                )
+                self.assert_single_json_response(data, closed, 503)
+            finally:
+                slow.close()
+            time.sleep(0.3)
+            # Malformed request line and unknown method, each logged.
+            data, closed = self.raw_until_close(
+                b"GARBAGE\r\n\r\n", port=port
+            )
+            self.assert_single_json_response(data, closed, 400)
+            data, closed = self.raw_until_close(
+                b"FOO / HTTP/1.1\r\nHost: x\r\n\r\n", port=port
+            )
+            self.assert_single_json_response(data, closed, 501)
+            time.sleep(0.3)
+        finally:
+            process.terminate()
+            _, stderr = process.communicate(timeout=10)
+        records = []
+        for raw_line in stderr.splitlines():
+            try:
+                records.append(json.loads(raw_line))
+            except ValueError:
+                continue
+        statuses = [record.get("status") for record in records]
+        self.assertIn(503, statuses, stderr)
+        self.assertIn(400, statuses, stderr)
+        self.assertIn(501, statuses, stderr)
+        self.assertTrue(
+            any(
+                record.get("event") == "connection_limit"
+                for record in records
+            ),
+            stderr,
+        )
 
 
 if __name__ == "__main__":

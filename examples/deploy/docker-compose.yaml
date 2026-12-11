@@ -1,10 +1,13 @@
 # Complete Mainnet supplier stack: backend, Redis, miner, relayer.
 # Before starting:
-#   1. Replace REPLACE_WITH_YOUR_SERVICE_ID in relayer.yaml,
+#   1. Substitute your registered service ID for the service ID
+#      placeholder in relayer.yaml,
 #      supplier_stake_config.yaml, app_stake_config.yaml, pocket-ap.yaml,
 #      and sage-service.yaml with your registered service ID.
 #   2. Create supplier-keys.yaml next to this file, mode 0600, containing
 #      only your operator key. It is git-ignored. Never commit it.
+#      The miner and relayer containers run as UID 1000, so the file
+#      must also be owned by UID 1000 or they cannot read it.
 #   3. Set SERVICE_ID in your shell to the same service ID.
 # Start: docker compose -f examples/deploy/docker-compose.yaml up -d
 # Relayer and miner run the same pinned image version, v0.1.6.
@@ -21,6 +24,7 @@ services:
       MAX_BODY_BYTES: "1000000"
       MAX_CONCURRENT_REQUESTS: "64"
       SOCKET_TIMEOUT_SECONDS: "10"
+      REQUEST_DEADLINE_SECONDS: "30"
       # No per-IP rate limit here: behind the RelayMiner every relay
       # arrives from one address, so a per-IP limit would cap the whole
       # service. Limit at the reverse proxy or RelayMiner instead.
@@ -55,6 +59,9 @@ services:
     volumes:
       - ./miner.yaml:/config/miner.yaml:ro
       - ./supplier-keys.yaml:/keys/supplier-keys.yaml:ro
+    ports:
+      # Miner health and metrics, loopback only for scraping and checks.
+      - "127.0.0.1:9092:9092"
     mem_limit: 4g
     cpus: 2
     environment:

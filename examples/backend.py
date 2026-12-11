@@ -43,7 +43,11 @@ Configuration is by environment variable:
                              503 JSON response and are closed.
     RATE_LIMIT_PER_MINUTE    per-client request limit, default 0 (disabled;
                              enable it or enforce it at the reverse proxy)
-    SOCKET_TIMEOUT_SECONDS   per-connection timeout, default 10
+    SOCKET_TIMEOUT_SECONDS   per-read timeout, default 10
+    REQUEST_DEADLINE_SECONDS overall deadline for one request, from the
+                             request line through the body, default 30.
+                             A slow-trickle client cannot hold a slot
+                             past it, however often it sends a byte.
 
 Rate limiting note: behind RelayMiner every relay arrives from the same
 client address, so a per-client limit here is effectively a global limit
@@ -62,9 +66,14 @@ put the RelayMiner in front of it. If you expose it through your own reverse
 proxy instead, terminate TLS at the proxy, forward only the documented
 paths, set body and rate limits there as well, and keep the JSON access log
 this process writes to stderr. The log records method, path, status, and
-duration. It never records request bodies.
+duration for every answered request, including malformed request lines,
+unsupported methods, parse errors, rate-limit and server-busy refusals,
+and connection-limit 503 responses, which carry an event field. A request
+that misses its overall deadline after sending some bytes is logged with
+status 408 and no response. The log never records request bodies.
 """
 import hashlib
+import io
 import json
 import math
 import os
@@ -129,6 +138,7 @@ MAX_CONCURRENT = _env_int("MAX_CONCURRENT_REQUESTS", 64, 1, 10000)
 MAX_CONNECTIONS = _env_int("MAX_CONNECTIONS", 128, 1, 10000)
 RATE_LIMIT = _env_int("RATE_LIMIT_PER_MINUTE", 0, 0, 10000000)
 SOCKET_TIMEOUT = _env_timeout("SOCKET_TIMEOUT_SECONDS", 10, 3600)
+REQUEST_DEADLINE = _env_timeout("REQUEST_DEADLINE_SECONDS", 30, 3600)
 SELF_TEST_TEXT = "Pocket Network"
 SELF_TEST_SHA256 = (
     "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356"
@@ -229,25 +239,50 @@ class FingerprintHTTPServer(ThreadingHTTPServer):
             b"Connection: close\r\n"
             b"\r\n" + body
         )
+        started = time.monotonic()
         try:
             request.settimeout(1)
             request.sendall(response)
             request.shutdown(socket.SHUT_WR)
             # Drain bytes the client already sent so closing the socket
             # does not reset the connection and lose the response. The
-            # first read waits only briefly and the rest is non-blocking,
-            # so the accept loop is never held for long.
-            request.settimeout(0.05)
-            if request.recv(65536):
-                request.setblocking(False)
-                while request.recv(65536):
-                    pass
+            # drain is capped in both bytes and time, so a client that
+            # keeps sending cannot hold the accept loop: at most 65536
+            # bytes and at most a quarter of a second, whichever ends
+            # first.
+            drain_deadline = time.monotonic() + 0.25
+            drained = 0
+            while drained < 65536:
+                remaining = drain_deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                request.settimeout(min(0.05, remaining))
+                try:
+                    chunk = request.recv(min(65536, 65536 - drained))
+                except (socket.timeout, TimeoutError):
+                    break
+                if not chunk:
+                    break
+                drained += len(chunk)
         except OSError:
             pass
         finally:
             try:
                 request.close()
             except OSError:
+                pass
+            record = {
+                "method": "",
+                "path": "",
+                "status": 503,
+                "duration_ms": round(
+                    (time.monotonic() - started) * 1000, 3
+                ),
+                "event": "connection_limit",
+            }
+            try:
+                print(json.dumps(record), file=sys.stderr, flush=True)
+            except Exception:
                 pass
 
     def handle_error(self, request, client_address):
@@ -307,19 +342,80 @@ class FingerprintHTTPServer(ThreadingHTTPServer):
             return False
 
 
+class _DeadlineReader(io.RawIOBase):
+    """Socket reader that enforces the overall request deadline.
+
+    A per-read timeout alone lets a slow-trickle client hold a slot
+    forever by sending one byte just inside each timeout. Every read
+    here checks the wall-clock deadline for the current request and
+    caps the socket timeout at the time remaining, so the request
+    line, headers, and body together must arrive inside the deadline.
+    """
+
+    def __init__(self, handler):
+        self._handler = handler
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        handler = self._handler
+        deadline = getattr(handler, "_request_deadline", None)
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("request deadline exceeded")
+            handler.connection.settimeout(min(SOCKET_TIMEOUT, remaining))
+        try:
+            data = handler.connection.recv(len(buffer))
+        except socket.timeout:
+            raise TimeoutError("request read timed out") from None
+        handler._request_bytes_read = (
+            getattr(handler, "_request_bytes_read", 0) + len(data)
+        )
+        buffer[:len(data)] = data
+        return len(data)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TextFingerprint"
     sys_version = ""
     timeout = SOCKET_TIMEOUT
     protocol_version = "HTTP/1.1"
 
+    def setup(self):
+        super().setup()
+        self._request_deadline = None
+        self._request_bytes_read = 0
+        self._logged = False
+        self._request_started = time.monotonic()
+        # Replace the buffered reader with the deadline-aware one. The
+        # writer keeps the standard buffered file.
+        self.rfile = io.BufferedReader(
+            _DeadlineReader(self), buffer_size=io.DEFAULT_BUFFER_SIZE
+        )
+
     def handle_one_request(self):
         self._response_sent = False
         self._response_status = None
+        self._logged = False
+        self._request_bytes_read = 0
+        self._request_started = time.monotonic()
+        self._request_deadline = (
+            self._request_started + REQUEST_DEADLINE
+        )
         try:
             super().handle_one_request()
         except (ConnectionError, TimeoutError):
             self.close_connection = True
+            if (
+                not self._response_sent
+                and self._request_bytes_read > 0
+            ):
+                # Bytes arrived but the request never completed inside
+                # its deadline. Log it; an idle keepalive connection
+                # that sent nothing is not logged.
+                self._log_once(408, self._request_started)
         finally:
             if self._response_sent and (self._response_status or 0) >= 400:
                 # Belt and braces: an error response is always the last
@@ -399,6 +495,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(int(code), {"error": text[:200]})
         except OSError:
             self.close_connection = True
+        # Malformed request lines, unsupported methods, and parse
+        # errors reach the access log too, exactly once per request.
+        self._log_once(
+            int(code),
+            getattr(self, "_request_started", time.monotonic()),
+        )
 
     def _has_duplicate_header(self, name):
         return len(self.headers.get_all(name) or []) > 1
@@ -600,7 +702,10 @@ class Handler(BaseHTTPRequestHandler):
             self.server.request_slots.release()
             self._log(status, started)
 
-    def _log(self, status, started):
+    def _log_once(self, status, started):
+        if getattr(self, "_logged", False):
+            return
+        self._logged = True
         record = {
             "method": getattr(self, "command", None) or "",
             "path": self._path(),
@@ -611,6 +716,9 @@ class Handler(BaseHTTPRequestHandler):
             print(json.dumps(record), file=sys.stderr, flush=True)
         except Exception:
             pass
+
+    def _log(self, status, started):
+        self._log_once(status, started)
 
     do_GET = _handle
     do_POST = _handle

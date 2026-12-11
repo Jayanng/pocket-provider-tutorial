@@ -31,26 +31,28 @@ jobs:
           python3 examples/make-card.py \
             --service-id text-fingerprint-ci \
             --api-name text-fingerprint-ci-api \
-            --docs-url https://example.org/docs \
-            --spec-url https://example.org/openapi.json \
-            --operator-docs-url https://example.org/operators \
-            --output build/card.json
+            --docs-url https://docs.your-domain.com/docs \
+            --spec-url https://docs.your-domain.com/openapi.json \
+            --operator-docs-url https://docs.your-domain.com/operators \
+            --force --output build/card.json
           python3 -m json.tool build/card.json > /dev/null
           python3 -m json.tool examples/openapi.json > /dev/null
       - name: make-card refuses invalid URLs and injection
         run: |
           for bad_url in \
             "https://" \
+            "https://example.org/docs" \
+            "https://foo.internal/docs" \
             "https://exa mple.org/docs" \
-            'https://example.org/"><script>' \
+            'https://docs.your-domain.com/"><script>' \
             "http://example.org/docs"; do
             if python3 examples/make-card.py \
               --service-id text-fingerprint-ci \
               --api-name text-fingerprint-ci-api \
               --docs-url "$bad_url" \
-              --spec-url https://example.org/openapi.json \
-              --operator-docs-url https://example.org/operators \
-              --output build/bad-card.json; then
+              --spec-url https://docs.your-domain.com/openapi.json \
+              --operator-docs-url https://docs.your-domain.com/operators \
+              --force --output build/bad-card.json; then
               echo "FAIL: make-card accepted $bad_url"
               exit 1
             fi
@@ -58,11 +60,11 @@ jobs:
           if python3 examples/make-card.py \
             --service-id text-fingerprint-ci \
             --api-name text-fingerprint-ci-api \
-            --docs-url https://example.org/docs \
-            --spec-url https://example.org/openapi.json \
-            --operator-docs-url https://example.org/operators \
+            --docs-url https://docs.your-domain.com/docs \
+            --spec-url https://docs.your-domain.com/openapi.json \
+            --operator-docs-url https://docs.your-domain.com/operators \
             --updated 2026-13-40 \
-            --output build/bad-card.json; then
+            --force --output build/bad-card.json; then
             echo "FAIL: make-card accepted an invalid date"
             exit 1
           fi

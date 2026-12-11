@@ -13,7 +13,7 @@ FAILURES=0
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 export FAKE_LOG="$WORK_DIR/pocketd-args.log"
-export FAKE_OWNER="pokt1signeraddress000000000000000000000000"
+export FAKE_OWNER="pokt1signeraddress0000000000000000000000000"
 export FAKE_EXISTING_OWNER=""
 
 cat > "$WORK_DIR/pocketd" <<'FAKEEOF'
@@ -59,7 +59,24 @@ case "$*" in
         echo "not json at all"
         ;;
       notfound-stdout)
-        echo "Error: rpc error: code = NotFound desc = service not found: $SHOW_ID"
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\""
+        exit 1
+        ;;
+      unimplemented-phrase)
+        echo "rpc error: code = Unimplemented desc = service not found: $SHOW_ID" >&2
+        exit 1
+        ;;
+      notfound-other-id)
+        echo "rpc error: code = NotFound desc = service ID not found: \"someone-elses-service\"" >&2
+        exit 1
+        ;;
+      notfound-account)
+        echo "rpc error: code = NotFound desc = account pokt1other not found" >&2
+        exit 1
+        ;;
+      cache-warning-unavailable)
+        echo "warning: cache miss for service not found: $SHOW_ID" >&2
+        echo "rpc error: code = Unavailable desc = connection refused" >&2
         exit 1
         ;;
       *)
@@ -67,7 +84,7 @@ case "$*" in
           printf '{"service":{"id":"%s","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
             "$SHOW_ID" "$FAKE_EXISTING_OWNER"
         else
-          echo "rpc error: code = NotFound desc = service not found: $SHOW_ID" >&2
+          echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
           exit 1
         fi
         ;;
@@ -100,6 +117,22 @@ case "$*" in
       bad-amount)
         echo '{"balances":[{"denom":"upokt","amount":"lots"}]}'
         ;;
+      duplicate-upokt)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"upokt","amount":"5"}]}'
+        ;;
+      paginated)
+        case "$*" in
+          *"--page-key="*)
+            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}'
+            ;;
+          *)
+            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page2","total":"2"}}'
+            ;;
+        esac
+        ;;
+      malformed-next-key)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":42}}'
+        ;;
       *)
         printf '{"balances":[{"denom":"upokt","amount":"%s"}]}\n' \
           "${FAKE_BALANCE_UPOKT:-2000000000}"
@@ -110,10 +143,37 @@ case "$*" in
     echo '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"fake"}]}}'
     ;;
   *"tx service add-service"*)
-    echo '{"height":"0","txhash":"FAKETXHASH","code":0}'
+    case "${FAKE_BROADCAST_MODE:-}" in
+      malformed)
+        echo 'not json at all'
+        ;;
+      no-txhash)
+        echo '{"height":"0","code":0}'
+        ;;
+      fail)
+        echo "rpc error: code = Unavailable desc = connection refused" >&2
+        exit 1
+        ;;
+      *)
+        echo '{"height":"0","txhash":"FAKETXHASH","code":0}'
+        ;;
+    esac
     ;;
   *"query tx"*)
-    echo '{"height":"123","txhash":"FAKETXHASH","code":0}'
+    if [ "${FAKE_TX_MODE:-}" = "malformed-then-ok" ]; then
+      COUNT_FILE="$FAKE_LOG.txcount"
+      COUNT=0
+      if [ -f "$COUNT_FILE" ]; then COUNT="$(cat "$COUNT_FILE")"; fi
+      COUNT=$((COUNT + 1))
+      printf '%s' "$COUNT" > "$COUNT_FILE"
+      if [ "$COUNT" -lt 3 ]; then
+        echo '{"height":'
+      else
+        echo '{"height":"123","txhash":"FAKETXHASH","code":0}'
+      fi
+    else
+      echo '{"height":"123","txhash":"FAKETXHASH","code":0}'
+    fi
     ;;
   *)
     echo "fake pocketd: unhandled arguments: $*" >&2
@@ -233,9 +293,9 @@ chmod +x "$WORK_DIR/pocketd-pages"
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
-  --docs-url https://example.org/docs \
-  --spec-url https://example.org/openapi.json \
-  --operator-docs-url https://example.org/operators \
+  --docs-url https://docs.your-domain.com/docs \
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
   --output "$WORK_DIR/card.json" >/dev/null
 
 check() {
@@ -323,7 +383,7 @@ NETWORK_ARG=main run_register env CONFIRM_MAINNET=1 \
   CONFIRM_MAINNET_SPEND="register text-fingerprint-test-reader on mainnet" \
   >"$WORK_DIR/exit.txt"
 check "mainnet fake registration succeeds" 0 "$(cat "$WORK_DIR/exit.txt")"
-if grep -q -- "--keyring-backend os" "$FAKE_LOG"; then
+if grep -q -- "--keyring-backend=os" "$FAKE_LOG"; then
   echo "ok: mainnet defaults to the os keyring"
 else
   echo "FAIL: mainnet did not default to the os keyring"
@@ -355,7 +415,7 @@ else
 fi
 
 # 7. Taken ID without ALLOW_UPDATE: refuse.
-FAKE_EXISTING_OWNER="pokt1someoneelse00000000000000000000000000"
+FAKE_EXISTING_OWNER="pokt1someoneelse000000000000000000000000000"
 export FAKE_EXISTING_OWNER
 NETWORK_ARG=beta run_register env >"$WORK_DIR/exit.txt"
 check "taken ID refused" 1 "$(cat "$WORK_DIR/exit.txt")"
@@ -364,7 +424,7 @@ check_no_broadcast "taken ID broadcast nothing"
 # 8. Owner update with ALLOW_UPDATE=1: succeeds.
 FAKE_EXISTING_OWNER="$FAKE_OWNER"
 export FAKE_EXISTING_OWNER
-NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 >"$WORK_DIR/exit.txt"
+NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 CONFIRM_UPDATE="update text-fingerprint-test-reader" >"$WORK_DIR/exit.txt"
 check "owner update succeeds" 0 "$(cat "$WORK_DIR/exit.txt")"
 FAKE_EXISTING_OWNER=""
 export FAKE_EXISTING_OWNER
@@ -406,7 +466,7 @@ check_no_broadcast "new service short balance broadcast nothing"
 
 FAKE_EXISTING_OWNER="$FAKE_OWNER"
 export FAKE_EXISTING_OWNER
-NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 FAKE_BALANCE_UPOKT=2000000 \
+NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 CONFIRM_UPDATE="update text-fingerprint-test-reader" FAKE_BALANCE_UPOKT=2000000 \
   >"$WORK_DIR/exit.txt"
 check "owner update with 2000000 upokt succeeds" 0 "$(cat "$WORK_DIR/exit.txt")"
 FAKE_EXISTING_OWNER=""
@@ -521,17 +581,17 @@ python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
   --docs-url http://example.org/docs \
-  --spec-url https://example.org/openapi.json \
-  --operator-docs-url https://example.org/operators \
-  --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card refuses http docs URL" 2 $?
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name "Bad_API" \
-  --docs-url https://example.org/docs \
-  --spec-url https://example.org/openapi.json \
-  --operator-docs-url https://example.org/operators \
-  --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+  --docs-url https://docs.your-domain.com/docs \
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card refuses bad API name" 2 $?
 
 # 18. make-card URL and date validation.
@@ -543,20 +603,20 @@ make_card_exit() {
     --docs-url "$1" \
     --spec-url "$2" \
     --operator-docs-url "$3" \
-    --updated "$4" \
+    --updated "$4" --force \
     --output "$WORK_DIR/card-under-test.json" \
     >"$WORK_DIR/out.txt" 2>&1
   echo $?
 }
-GOOD_SPEC="https://example.org/openapi.json"
-GOOD_OPERATOR="https://example.org/operators"
+GOOD_SPEC="https://docs.your-domain.com/openapi.json"
+GOOD_OPERATOR="https://docs.your-domain.com/operators"
 check "make-card refuses bare https://" 2 \
   "$(make_card_exit "https://" "$GOOD_SPEC" "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a space in the URL" 2 \
   "$(make_card_exit "https://exa mple.org/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a quote injection URL" 2 \
-  "$(make_card_exit 'https://example.org/"><script>' "$GOOD_SPEC" \
+  "$(make_card_exit 'https://docs.your-domain.com/"><script>' "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses localhost" 2 \
   "$(make_card_exit "https://localhost/docs" "$GOOD_SPEC" \
@@ -565,19 +625,19 @@ check "make-card refuses URL credentials" 2 \
   "$(make_card_exit "https://user:pass@example.org/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses an out of range port" 2 \
-  "$(make_card_exit "https://example.org:99999/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.your-domain.com:99999/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a backslash URL" 2 \
-  "$(make_card_exit 'https://example.org\docs' "$GOOD_SPEC" \
+  "$(make_card_exit 'https://docs.your-domain.com\docs' "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses an impossible date" 2 \
-  "$(make_card_exit "https://example.org/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-13-40")"
 check "make-card refuses a non-date updated value" 2 \
-  "$(make_card_exit "https://example.org/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "not-a-date")"
 check "make-card refuses a short date format" 2 \
-  "$(make_card_exit "https://example.org/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-2-3")"
 
 # 19. The README example card: exact fields, no placeholder, and a size
@@ -586,9 +646,9 @@ check "make-card refuses a short date format" 2 \
 python3 examples/make-card.py \
   --service-id text-fingerprint-your-unique-suffix \
   --api-name text-fingerprint-your-unique-suffix-api \
-  --docs-url https://example.org/text-fingerprint/docs \
-  --spec-url https://example.org/text-fingerprint/openapi/v1/openapi.json \
-  --operator-docs-url https://example.org/text-fingerprint/operators \
+  --docs-url https://docs.your-domain.com/text-fingerprint/docs \
+  --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators \
   --updated 2026-12-11 \
   --output "$WORK_DIR/readme-card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card README example succeeds" 0 $?
@@ -603,13 +663,13 @@ raw = path.read_bytes()
 card = json.loads(raw.decode("utf-8"))
 assert 0 < len(raw) < 4096, f"card is {len(raw)} bytes"
 assert card["apis"] == ["text-fingerprint-your-unique-suffix-api"]
-assert card["docs"] == "https://example.org/text-fingerprint/docs"
+assert card["docs"] == "https://docs.your-domain.com/text-fingerprint/docs"
 assert card["specs"][0]["api"] == "text-fingerprint-your-unique-suffix-api"
 assert (
     card["specs"][0]["url"]
-    == "https://example.org/text-fingerprint/openapi/v1/openapi.json"
+    == "https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json"
 )
-assert card["serving"]["docs"] == "https://example.org/text-fingerprint/operators"
+assert card["serving"]["docs"] == "https://docs.your-domain.com/text-fingerprint/operators"
 assert card["updated"] == "2026-12-11"
 identity = [
     probe
@@ -682,6 +742,301 @@ for API_MODE in malformed-card card-not-json apis-not-list \
   check_output_not_contains "check-api-name $API_MODE never reports free" \
     "is free to claim"
 done
+
+
+# 22. Exact NotFound shape: lookalikes abort without broadcast.
+for SHOW_MODE in unimplemented-phrase notfound-other-id notfound-account \
+  cache-warning-unavailable; do
+  NETWORK_ARG=beta run_register env FAKE_SHOW_MODE="$SHOW_MODE" \
+    >"$WORK_DIR/exit.txt"
+  check "show-service $SHOW_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "show-service $SHOW_MODE broadcast nothing"
+  check_output_not_contains \
+    "show-service $SHOW_MODE does not announce a free ID" \
+    "service ID text-fingerprint-test-reader is free on"
+done
+
+# 23. Safety switches fail closed on every non 0/1 spelling, and extra
+#     arguments are refused, all before any pocketd call.
+for SWITCH in DRY_RUN ALLOW_UPDATE CONFIRM_MAINNET ALLOW_LARGE_CARD; do
+  for VALUE in true yes 01 TRUE "1 " ""; do
+    NETWORK_ARG=beta run_register env "$SWITCH=$VALUE" \
+      >"$WORK_DIR/exit.txt"
+    check "$SWITCH='$VALUE' refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+    check_no_pocketd_call "$SWITCH='$VALUE' refused before pocketd"
+  done
+done
+: > "$FAKE_LOG"
+SERVICE_ID=text-fingerprint-test-reader \
+API_NAME=text-fingerprint-test-reader-api \
+CARD_FILE="$WORK_DIR/card.json" \
+./examples/register.sh beta extra >"$WORK_DIR/out.txt" 2>&1
+check "extra CLI argument refused" 1 $?
+check_no_pocketd_call "extra CLI argument refused before pocketd"
+NETWORK_ARG=beta run_register env DRY_RUN=0 >"$WORK_DIR/exit.txt"
+check "DRY_RUN=0 broadcasts normally" 0 "$(cat "$WORK_DIR/exit.txt")"
+
+# 24. Keyring allowlist, gas cap, and flag-like values.
+for BACKEND in TEST Os bogus --yes; do
+  NETWORK_ARG=beta run_register env KEYRING_BACKEND="$BACKEND" \
+    >"$WORK_DIR/exit.txt"
+  check "KEYRING_BACKEND=$BACKEND refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_pocketd_call "KEYRING_BACKEND=$BACKEND refused before pocketd"
+done
+for GAS in 0upokt 5upokt 100upokt 1.5 1pokt -1upokt "1 upokt" upokt; do
+  NETWORK_ARG=beta run_register env GAS_PRICES="$GAS" \
+    >"$WORK_DIR/exit.txt"
+  check "GAS_PRICES=$GAS refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_pocketd_call "GAS_PRICES=$GAS refused before pocketd"
+done
+NETWORK_ARG=beta run_register env GAS_PRICES=4upokt >"$WORK_DIR/exit.txt"
+check "GAS_PRICES=4upokt accepted" 0 "$(cat "$WORK_DIR/exit.txt")"
+for FLAG_VALUE in POCKETD_HOME POCKETD_NODE CARD_FILE; do
+  NETWORK_ARG=beta run_register env "$FLAG_VALUE=--yes" \
+    >"$WORK_DIR/exit.txt"
+  check "$FLAG_VALUE=--yes refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_pocketd_call "$FLAG_VALUE=--yes refused before pocketd"
+done
+LONG_KEY="$(printf '%65s' '' | tr ' ' 'k')"
+NETWORK_ARG=beta run_register env KEY="$LONG_KEY" >"$WORK_DIR/exit.txt"
+check "overlong KEY refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+LONG_API="$(printf '%65s' '' | tr ' ' 'a')"
+NETWORK_ARG=beta run_register env API_NAME="$LONG_API" \
+  >"$WORK_DIR/exit.txt"
+check "overlong API_NAME refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+NETWORK_ARG=beta run_register env SERVICE_ID=text-fingerprint-your-unique-suffix \
+  >"$WORK_DIR/exit.txt"
+check "placeholder SERVICE_ID refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_pocketd_call "placeholder SERVICE_ID refused before pocketd"
+NETWORK_ARG=beta run_register env POCKETD_HOME="" >"$WORK_DIR/exit.txt"
+check "set-but-empty POCKETD_HOME refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+
+# 25. Existing-card gate: fake validate-card passes, the gate must still
+#     refuse each defect before broadcast.
+make_bad_card() {
+  # make_bad_card <mode> <output>
+  python3 - "$WORK_DIR/card.json" "$1" "$2" <<'PYEOF'
+import json
+import sys
+from pathlib import Path
+
+card = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+mode = sys.argv[2]
+if mode == "placeholder":
+    card["description"] += " REPLACE_WITH_YOUR_TEXT"
+elif mode == "reserved-docs":
+    card["docs"] = "https://example.org/docs"
+elif mode == "localhost-spec":
+    card["specs"][0]["url"] = "https://localhost/openapi.json"
+elif mode == "loopback-operator":
+    card["serving"]["docs"] = "http://127.0.0.1/operators"
+elif mode == "two-identity":
+    card["serving"]["healthcheck"].append(
+        dict(card["serving"]["healthcheck"][0])
+    )
+elif mode == "identity-method":
+    card["serving"]["healthcheck"][0]["request"]["method"] = "POST"
+elif mode == "identity-path":
+    card["serving"]["healthcheck"][0]["expect"]["json_path"] = "$.version"
+elif mode == "specs-api":
+    card["specs"][0]["api"] = "someone-else-api"
+elif mode == "future-updated":
+    card["updated"] = "2999-01-01"
+elif mode == "bad-updated":
+    card["updated"] = "2026-13-40"
+elif mode == "large":
+    card["description"] += " padding" * 200
+Path(sys.argv[3]).write_text(json.dumps(card, indent=4) + "\n",
+                            encoding="utf-8")
+PYEOF
+}
+for CARD_MODE in placeholder reserved-docs localhost-spec \
+  loopback-operator two-identity identity-method identity-path \
+  specs-api future-updated bad-updated large; do
+  make_bad_card "$CARD_MODE" "$WORK_DIR/bad-$CARD_MODE.json"
+  NETWORK_ARG=beta run_register env \
+    CARD_FILE="$WORK_DIR/bad-$CARD_MODE.json" >"$WORK_DIR/exit.txt"
+  check "card gate $CARD_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "card gate $CARD_MODE broadcast nothing"
+done
+make_bad_card large "$WORK_DIR/bad-large.json"
+NETWORK_ARG=beta run_register env ALLOW_LARGE_CARD=1 \
+  CARD_FILE="$WORK_DIR/bad-large.json" >"$WORK_DIR/exit.txt"
+check "large card with explicit override registers" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+
+# 26. make-card reserved hosts, future date, size, and output safety.
+for RESERVED_URL in \
+  "https://foo.localhost/docs" "https://foo.local/docs" \
+  "https://foo.invalid/docs" "https://foo.example/docs" \
+  "https://foo.test/docs" "https://foo.onion/docs" \
+  "https://foo.internal/docs" "https://example.com/docs" \
+  "https://example.org/docs" "https://example.net/docs" \
+  "https://sub.example.org/docs"; do
+  check "make-card refuses $RESERVED_URL" 2 \
+    "$(make_card_exit "$RESERVED_URL" "$GOOD_SPEC" \
+      "$GOOD_OPERATOR" "2026-12-11")"
+done
+check "make-card refuses a future updated date" 2 \
+  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
+    "$GOOD_OPERATOR" "2999-01-01")"
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.your-domain.com/docs \
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
+  --output "$WORK_DIR/card.json" >"$WORK_DIR/out.txt" 2>&1
+check "make-card refuses unexpected overwrite" 1 $?
+printf 'victim\n' > "$WORK_DIR/victim.txt"
+ln -sf "$WORK_DIR/victim.txt" "$WORK_DIR/link-card.json"
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.your-domain.com/docs \
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
+  --force --output "$WORK_DIR/link-card.json" \
+  >"$WORK_DIR/out.txt" 2>&1
+check "make-card force write over symlink succeeds" 0 $?
+if [ "$(cat "$WORK_DIR/victim.txt")" = "victim" ] \
+  && [ ! -L "$WORK_DIR/link-card.json" ]; then
+  echo "ok: make-card never followed the output symlink"
+else
+  echo "FAIL: make-card followed the output symlink"
+  FAILURES=$((FAILURES + 1))
+fi
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.your-domain.com/docs \
+  --spec-url https://docs.your-domain.com/openapi.json \
+  --operator-docs-url https://docs.your-domain.com/operators \
+  --force --output "$WORK_DIR/victim.txt/card.json" \
+  >"$WORK_DIR/out.txt" 2>&1
+check "make-card invalid output path is a clean error" 1 $?
+check_output_not_contains "make-card invalid output shows no traceback" \
+  "Traceback"
+
+# 27. Balance pagination and duplicate denoms.
+NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=duplicate-upokt \
+  >"$WORK_DIR/exit.txt"
+check "duplicate upokt balance refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "duplicate upokt broadcast nothing"
+NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=paginated \
+  >"$WORK_DIR/exit.txt"
+check "paginated balance followed to the upokt page" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+if grep -q -- "--page-key=page2" "$FAKE_LOG"; then
+  echo "ok: balance pagination followed next_key"
+else
+  echo "FAIL: balance pagination never followed next_key"
+  FAILURES=$((FAILURES + 1))
+fi
+NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=malformed-next-key \
+  >"$WORK_DIR/exit.txt"
+check "malformed balance next_key refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+
+# 28. Update repricing guard and Mainnet update wording.
+FAKE_EXISTING_OWNER="$FAKE_OWNER"
+export FAKE_EXISTING_OWNER
+NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 >"$WORK_DIR/exit.txt"
+check "owner update without CONFIRM_UPDATE refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "unconfirmed update broadcast nothing"
+check_output_contains "update comparison prints existing and new" \
+  "update comparison, existing -> new:"
+NETWORK_ARG=main run_register env CONFIRM_MAINNET=1 ALLOW_UPDATE=1 \
+  CONFIRM_UPDATE="update text-fingerprint-test-reader" \
+  CONFIRM_MAINNET_SPEND="update text-fingerprint-test-reader on mainnet" \
+  >"$WORK_DIR/exit.txt"
+check "mainnet owner update succeeds with update wording" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+FAKE_EXISTING_OWNER=""
+export FAKE_EXISTING_OWNER
+
+# 29. Broadcast and query recovery: malformed output never crashes or
+#     silently succeeds; malformed query-tx output is retryable.
+for BROADCAST_MODE in malformed no-txhash fail; do
+  NETWORK_ARG=beta run_register env FAKE_BROADCAST_MODE="$BROADCAST_MODE" \
+    >"$WORK_DIR/exit.txt"
+  check "broadcast $BROADCAST_MODE exits nonzero" \
+    1 "$(cat "$WORK_DIR/exit.txt")"
+  check_output_contains "broadcast $BROADCAST_MODE warns against blind retry" \
+    "Do not broadcast again blindly"
+done
+rm -f "$FAKE_LOG.txcount"
+NETWORK_ARG=beta run_register env FAKE_TX_MODE=malformed-then-ok \
+  >"$WORK_DIR/exit.txt"
+check "malformed query-tx output retried to commitment" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+rm -f "$FAKE_LOG.txcount"
+
+# 30. Dry-run unsigned transaction never follows a planted symlink.
+mkdir -p build
+printf 'victim\n' > "$WORK_DIR/unsigned-victim.txt"
+ln -sf "$WORK_DIR/unsigned-victim.txt" build/unsigned-tx.json
+NETWORK_ARG=beta run_register env DRY_RUN=1 >"$WORK_DIR/exit.txt"
+check "dry run with planted unsigned-tx symlink refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+if [ "$(cat "$WORK_DIR/unsigned-victim.txt")" = "victim" ]; then
+  echo "ok: dry run never followed the unsigned-tx symlink"
+else
+  echo "FAIL: dry run followed the unsigned-tx symlink"
+  FAILURES=$((FAILURES + 1))
+fi
+rm -f build/unsigned-tx.json
+
+# 31. verify.sh under PYTHONOPTIMIZE: mismatched owner and compute units
+#     must still fail, and a matching record must pass even with hostile
+#     inherited backend environment variables.
+cat > "$WORK_DIR/pocketd-verify" <<'FAKEEOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"query service show-service"*)
+    printf '{"service":{"id":"text-fingerprint-v1","name":"Text Fingerprint","compute_units_per_relay":"%s","owner_address":"%s"}}\n' \
+      "${FAKE_VERIFY_UNITS:-500}" \
+      "${FAKE_VERIFY_OWNER:-pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2}"
+    ;;
+  *"query service card"*)
+    cat examples/card.json
+    ;;
+  *)
+    echo "fake pocketd: unhandled arguments: $*" >&2
+    exit 1
+    ;;
+esac
+FAKEEOF
+chmod +x "$WORK_DIR/pocketd-verify"
+PYTHONOPTIMIZE=1 FAKE_VERIFY_OWNER="pokt1someoneelse000000000000000000000000000" \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify PYTHONOPTIMIZE mismatched owner fails" 1 $?
+PYTHONOPTIMIZE=1 FAKE_VERIFY_UNITS=999 \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify PYTHONOPTIMIZE mismatched compute units fails" 1 $?
+PYTHONOPTIMIZE=1 RATE_LIMIT_PER_MINUTE=1 MAX_BODY_BYTES=1 \
+MAX_CONCURRENT_REQUESTS=1 SOCKET_TIMEOUT_SECONDS=1 \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify clean backend environment passes" 0 $?
+check_output_contains "verify clean environment reached PASS" \
+  "PASS: backend, identity, health, fingerprint, and on-chain record verified"
+
+# 32. check-api-name asks for the pagination total.
+: > "$FAKE_PAGES_LOG"
+FAKE_API_MODE=pages FAKE_CLAIM_API=someone-else-api \
+python3 examples/check-api-name.py text-fingerprint-test-reader-api \
+  --network beta --page-limit 2 \
+  --pocketd "$WORK_DIR/pocketd-pages" >"$WORK_DIR/out.txt" 2>&1
+check "check-api-name page-count-total run succeeds" 0 $?
+if grep -q -- "--page-count-total" "$FAKE_PAGES_LOG"; then
+  echo "ok: check-api-name passes --page-count-total"
+else
+  echo "FAIL: check-api-name never passes --page-count-total"
+  FAILURES=$((FAILURES + 1))
+fi
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES script test(s) failed"

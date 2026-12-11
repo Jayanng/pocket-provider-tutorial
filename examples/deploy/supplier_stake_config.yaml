@@ -1,10 +1,10 @@
-# Replace every placeholder. Re-read the live supplier min_stake first:
+# Substitute every placeholder. Re-read the live supplier min_stake first:
 # pocketd query supplier params --network=main -o json
-owner_address: pokt1replacewithstakeowneraddress
-operator_address: pokt1replacewithoperatoraddress
+owner_address: REPLACE_WITH_OWNER_ADDRESS
+operator_address: REPLACE_WITH_OPERATOR_ADDRESS
 stake_amount: 59500000000upokt
 default_rev_share_percent:
-  pokt1replacewithstakeowneraddress: 100
+  REPLACE_WITH_OWNER_ADDRESS: 100
 services:
   - service_id: REPLACE_WITH_YOUR_SERVICE_ID
     endpoints:

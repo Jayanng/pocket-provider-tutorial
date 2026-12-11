@@ -11,20 +11,30 @@ password, no whitespace or control characters, and no quote or JSON
 syntax characters. Localhost and bare https:// are refused. The
 --updated value must be a real calendar date in YYYY-MM-DD form.
 
-Example:
+Example, with your own published URLs in place of the ones shown:
     python3 examples/make-card.py \
       --service-id text-fingerprint-your-unique-suffix \
       --api-name text-fingerprint-your-unique-suffix-api \
-      --docs-url https://example.org/text-fingerprint/docs \
-      --spec-url https://example.org/text-fingerprint/openapi/v1/openapi.json \
-      --operator-docs-url https://example.org/text-fingerprint/operators \
+      --docs-url https://docs.your-domain.com/text-fingerprint/docs \
+      --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json \
+      --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators \
       --output build/card.json
+
+Reserved hosts are refused: the localhost, local, invalid, example,
+test, onion, and internal top level domains, and example.com,
+example.org, and example.net with any subdomain. A card at or above
+4 KiB is refused unless --allow-large-card is given, because the
+Service Audit fails cards of 4 KiB or more. An existing output file is
+refused unless --force is given. Writes are atomic and never follow a
+symlink at the output path.
 
 Then validate it:
     pocketd tx service validate-card build/card.json
 """
 import argparse
 import datetime
+import os
+import tempfile
 import json
 import re
 import sys
@@ -40,6 +50,10 @@ PLACEHOLDER_PATTERN = re.compile(r"__[A-Za-z0-9_]+__")
 LABEL_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 TLD_PATTERN = re.compile(r"^[a-z]{2,}$")
 FORBIDDEN_URL_CHARS = set('"<>\\{}|^`')
+RESERVED_TLDS = frozenset(
+    {"localhost", "local", "invalid", "example", "test", "onion", "internal"}
+)
+RESERVED_HOSTS = ("example.com", "example.org", "example.net")
 
 
 def validate_url(parser, label, url):
@@ -63,7 +77,7 @@ def validate_url(parser, label, url):
     if parts.scheme != "https":
         refuse("must be an https URL")
     if not parts.netloc:
-        refuse("must name a host, for example https://example.org/docs")
+        refuse("must name a host, for example https://docs.your-domain.com/docs")
     if "@" in parts.netloc:
         refuse("must not contain a username or password")
     try:
@@ -76,14 +90,14 @@ def validate_url(parser, label, url):
     if username or password:
         refuse("must not contain a username or password")
     if not hostname:
-        refuse("must name a host, for example https://example.org/docs")
+        refuse("must name a host, for example https://docs.your-domain.com/docs")
     if len(hostname) > 253:
         refuse("has a hostname longer than 253 characters")
     labels = hostname.split(".")
     if len(labels) < 2:
         refuse(
             "must use a public hostname with a dot and a top level "
-            "domain, for example example.org; localhost is refused"
+            "domain, for example docs.your-domain.com; localhost is refused"
         )
     for label_part in labels:
         if not 1 <= len(label_part) <= 63 or not LABEL_PATTERN.fullmatch(
@@ -92,6 +106,17 @@ def validate_url(parser, label, url):
             refuse(f"has an invalid hostname label {label_part!r}")
     if not TLD_PATTERN.fullmatch(labels[-1]):
         refuse("must end in an alphabetic top level domain of 2 or more letters")
+    if labels[-1] in RESERVED_TLDS:
+        refuse(
+            f"must not use the reserved top level domain {labels[-1]!r}; "
+            "publish the page at your own public hostname first"
+        )
+    for reserved in RESERVED_HOSTS:
+        if hostname == reserved or hostname.endswith("." + reserved):
+            refuse(
+                f"must not use the reserved example host {reserved}; "
+                "publish the page at your own public hostname first"
+            )
     if port is not None and not 1 <= port <= 65535:
         refuse("has a port outside 1 to 65535")
     return url
@@ -106,6 +131,8 @@ def validate_updated(parser, value):
         parser.error(f"--updated is not a real calendar date: {value!r}")
     if parsed.isoformat() != value:
         parser.error("--updated must be a date in YYYY-MM-DD form")
+    if parsed > datetime.date.today():
+        parser.error(f"--updated must not be in the future: {value!r}")
     return value
 
 
@@ -117,6 +144,16 @@ def main():
     parser.add_argument("--spec-url", required=True)
     parser.add_argument("--operator-docs-url", required=True)
     parser.add_argument("--output", default="build/card.json")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite an existing output file (never follows a symlink)",
+    )
+    parser.add_argument(
+        "--allow-large-card",
+        action="store_true",
+        help="write a card of 4 KiB or more, which the Service Audit fails",
+    )
     parser.add_argument(
         "--updated",
         default=datetime.date.today().isoformat(),
@@ -220,10 +257,61 @@ def main():
         return 1
 
     output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
     rendered = text + "\n"
-    output.write_text(rendered, encoding="utf-8")
     size = len(rendered.encode("utf-8"))
+    if size >= 4096 and not args.allow_large_card:
+        print(
+            f"error: card is {size} bytes, at or above the 4 KiB "
+            "Service Audit limit. Shorten the card, or pass "
+            "--allow-large-card if you really mean to write it.",
+            file=sys.stderr,
+        )
+        return 1
+    if output.is_dir():
+        print(f"error: output path {output} is a directory", file=sys.stderr)
+        return 1
+    if (output.exists() or output.is_symlink()) and not args.force:
+        print(
+            f"error: {output} already exists. Refusing to overwrite it; "
+            "pass --force to replace it.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(
+            f"error: could not create the output directory "
+            f"{output.parent}: {exc.strerror or exc}",
+            file=sys.stderr,
+        )
+        return 1
+    # Atomic write through a fresh temporary file in the same directory.
+    # os.replace swaps the directory entry itself, so a symlink planted
+    # at the output path is replaced, never followed to its target.
+    tmp_path = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(output.parent), prefix=".card-", suffix=".tmp"
+        )
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(rendered)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, output)
+        tmp_path = None
+    except OSError as exc:
+        print(
+            f"error: could not write {output}: {exc.strerror or exc}",
+            file=sys.stderr,
+        )
+        return 1
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
     print(f"wrote {output} for {args.service_id}, {size} bytes")
     if size >= 4096:
         print(

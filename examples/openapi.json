@@ -160,7 +160,7 @@
         }
     },
     "info": {
-        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404, a wrong method on a known path returns 405, an unknown method returns 501, and a malformed request line or unsupported HTTP version returns 400 or 505, all as the Error shape. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes.",
+        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only; the Content-Length on a HEAD response describes the JSON body the same request with another method would have returned. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404 in the Error shape, which OpenAPI cannot declare as a path item. A wrong method on a known path returns 405. Wrong-method and parser-level failures are the default response on every operation: 405 wrong method, 400 malformed request line, 414 overlong request URI, 431 overlong or too many headers, 501 unknown method, and 505 unsupported HTTP version, all in the Error shape. One request must arrive inside an overall deadline, 30 seconds by default; a request that misses it after sending some bytes is closed without a response. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes.",
         "title": "Text Fingerprint API",
         "version": "0.2.0"
     },
@@ -177,7 +177,27 @@
                                 }
                             }
                         },
-                        "description": "Service identity and endpoint list"
+                        "description": "Service identity and endpoint list",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "content": {
@@ -187,31 +207,32 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed.",
                         "headers": {
-                            "Allow": {
-                                "description": "Methods allowed on this path",
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -225,11 +246,38 @@
                                 }
                             }
                         },
-                        "description": "Rate limit exceeded, when enabled. The connection is closed.",
+                        "description": "Rate limit exceeded, when the optional per-client rate limit is enabled. The connection is closed.",
                         "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -243,7 +291,36 @@
                                 }
                             }
                         },
-                        "description": "Internal server error. The connection is closed."
+                        "description": "Internal server error. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "503": {
                         "content": {
@@ -253,32 +330,44 @@
                                 }
                             }
                         },
-                        "description": "Server busy, retry shortly. The connection is closed.",
+                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
                         "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
                                     "type": "string"
                                 }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
                             }
                         }
-                    }
-                },
-                "summary": "Service identity and endpoint list"
-            },
-            "post": {
-                "responses": {
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
                     },
-                    "404": {
+                    "default": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -286,177 +375,48 @@
                                 }
                             }
                         },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Wrong-method and parser-level errors in the Error shape: 405 for a wrong method on this known path, 400 for a malformed request line, 414 for an overlong request URI, 431 for overlong or too many headers, 501 for an unknown method, and 505 for an unsupported HTTP version. HEAD responses carry headers only.",
                         "headers": {
                             "Allow": {
-                                "description": "Methods allowed on this path",
+                                "description": "Present on 405 responses: methods allowed on this path",
                                 "schema": {
                                     "type": "string"
                                 }
-                            }
-                        }
-                    },
-                    "429": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Rate limit exceeded, when enabled. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
-                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
                                     "type": "string"
                                 }
-                            }
-                        }
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
                                 }
-                            }
-                        },
-                        "description": "Internal server error. The connection is closed."
-                    },
-                    "503": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Server busy, retry shortly. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
-                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
                         }
                     }
-                },
-                "summary": "Not allowed, use GET"
+                }
             }
         },
         "/v1/fingerprint": {
-            "get": {
-                "responses": {
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
-                        "headers": {
-                            "Allow": {
-                                "description": "Methods allowed on this path",
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Rate limit exceeded, when enabled. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Internal server error. The connection is closed."
-                    },
-                    "503": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Server busy, retry shortly. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                },
-                "summary": "Not allowed, use POST"
-            },
             "post": {
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/FingerprintRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
                 "responses": {
                     "200": {
                         "content": {
@@ -466,7 +426,27 @@
                                 }
                             }
                         },
-                        "description": "Deterministic fingerprint and counts"
+                        "description": "Deterministic fingerprint of the submitted text",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "content": {
@@ -476,31 +456,32 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. Also a body that is not valid UTF-8 JSON, not a JSON object, or has no text string. The connection is closed.",
                         "headers": {
-                            "Allow": {
-                                "description": "Methods allowed on this path",
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -514,7 +495,36 @@
                                 }
                             }
                         },
-                        "description": "Body over the configured limit, 1000000 bytes by default. The Error shape carries max_bytes. The connection is closed."
+                        "description": "Declared body larger than the configured maximum, refused before the body is read. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "415": {
                         "content": {
@@ -524,7 +534,36 @@
                                 }
                             }
                         },
-                        "description": "Content-Type is not application/json. The connection is closed."
+                        "description": "Content-Type is not application/json. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "429": {
                         "content": {
@@ -534,11 +573,38 @@
                                 }
                             }
                         },
-                        "description": "Rate limit exceeded, when enabled. The connection is closed.",
+                        "description": "Rate limit exceeded, when the optional per-client rate limit is enabled. The connection is closed.",
                         "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -552,7 +618,36 @@
                                 }
                             }
                         },
-                        "description": "Internal server error. The connection is closed."
+                        "description": "Internal server error. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "503": {
                         "content": {
@@ -562,18 +657,89 @@
                                 }
                             }
                         },
-                        "description": "Server busy, retry shortly. The connection is closed.",
+                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
                         "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
                                     "type": "string"
                                 }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Wrong-method and parser-level errors in the Error shape: 405 for a wrong method on this known path, 400 for a malformed request line, 414 for an overlong request URI, 431 for overlong or too many headers, 501 for an unknown method, and 505 for an unsupported HTTP version. HEAD responses carry headers only.",
+                        "headers": {
+                            "Allow": {
+                                "description": "Present on 405 responses: methods allowed on this path",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
                             }
                         }
                     }
-                },
-                "summary": "Fingerprint a text"
+                }
             }
         },
         "/v1/health": {
@@ -587,7 +753,27 @@
                                 }
                             }
                         },
-                        "description": "Ready to serve"
+                        "description": "Readiness and fingerprint self-test passed",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "content": {
@@ -597,31 +783,32 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed.",
                         "headers": {
-                            "Allow": {
-                                "description": "Methods allowed on this path",
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -635,7 +822,36 @@
                                 }
                             }
                         },
-                        "description": "Internal server error. The connection is closed."
+                        "description": "Internal server error. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "503": {
                         "content": {
@@ -652,32 +868,44 @@
                                 }
                             }
                         },
-                        "description": "Self-test failed, or the server is busy. The connection is closed.",
+                        "description": "Either the fingerprint self-test failed, in the HealthError shape with no Retry-After header, or the server is busy, in the Error shape with a Retry-After header.",
                         "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Retry-After": {
+                                "description": "Present only on the server-busy form; absent when the self-test failed",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
                         }
-                    }
-                },
-                "summary": "Readiness probe with fingerprint self-test"
-            },
-            "post": {
-                "responses": {
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
                     },
-                    "404": {
+                    "default": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -685,56 +913,44 @@
                                 }
                             }
                         },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Wrong-method and parser-level errors in the Error shape: 405 for a wrong method on this known path, 400 for a malformed request line, 414 for an overlong request URI, 431 for overlong or too many headers, 501 for an unknown method, and 505 for an unsupported HTTP version. HEAD responses carry headers only.",
                         "headers": {
                             "Allow": {
-                                "description": "Methods allowed on this path",
+                                "description": "Present on 405 responses: methods allowed on this path",
                                 "schema": {
                                     "type": "string"
                                 }
-                            }
-                        }
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
                                 }
-                            }
-                        },
-                        "description": "Internal server error. The connection is closed."
-                    },
-                    "503": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
                                 }
-                            }
-                        },
-                        "description": "Server busy, retry shortly. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
                                 "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
                         }
                     }
-                },
-                "summary": "Not allowed, use GET"
+                }
             }
         },
         "/v1/version": {
@@ -748,7 +964,27 @@
                                 }
                             }
                         },
-                        "description": "Service identity"
+                        "description": "Service identity probe",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "content": {
@@ -758,31 +994,32 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed.",
                         "headers": {
-                            "Allow": {
-                                "description": "Methods allowed on this path",
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
@@ -796,7 +1033,36 @@
                                 }
                             }
                         },
-                        "description": "Internal server error. The connection is closed."
+                        "description": "Internal server error. The connection is closed.",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "503": {
                         "content": {
@@ -806,32 +1072,44 @@
                                 }
                             }
                         },
-                        "description": "Server busy, retry shortly. The connection is closed.",
+                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
                         "headers": {
+                            "Cache-Control": {
+                                "description": "Always no-store",
+                                "schema": {
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
                                     "type": "string"
                                 }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
+                                "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
+                                    "type": "string"
+                                }
                             }
                         }
-                    }
-                },
-                "summary": "Identity probe"
-            },
-            "post": {
-                "responses": {
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. The connection is closed."
                     },
-                    "404": {
+                    "default": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -839,56 +1117,44 @@
                                 }
                             }
                         },
-                        "description": "Not found. Unknown paths return this shape, with the requested path."
-                    },
-                    "405": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "description": "Method not allowed on this path. The connection is closed.",
+                        "description": "Wrong-method and parser-level errors in the Error shape: 405 for a wrong method on this known path, 400 for a malformed request line, 414 for an overlong request URI, 431 for overlong or too many headers, 501 for an unknown method, and 505 for an unsupported HTTP version. HEAD responses carry headers only.",
                         "headers": {
                             "Allow": {
-                                "description": "Methods allowed on this path",
+                                "description": "Present on 405 responses: methods allowed on this path",
                                 "schema": {
                                     "type": "string"
                                 }
-                            }
-                        }
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Cache-Control": {
+                                "description": "Always no-store",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "enum": [
+                                        "no-store"
+                                    ],
+                                    "type": "string"
                                 }
-                            }
-                        },
-                        "description": "Internal server error. The connection is closed."
-                    },
-                    "503": {
-                        "content": {
-                            "application/json": {
+                            },
+                            "Connection": {
+                                "description": "Always close on error responses",
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
                                 }
-                            }
-                        },
-                        "description": "Server busy, retry shortly. The connection is closed.",
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying",
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "Always nosniff",
                                 "schema": {
+                                    "enum": [
+                                        "nosniff"
+                                    ],
                                     "type": "string"
                                 }
                             }
                         }
                     }
-                },
-                "summary": "Not allowed, use GET"
+                }
             }
         }
     }

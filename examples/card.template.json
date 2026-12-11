@@ -3,14 +3,14 @@
     "apis": [
         "__API_NAME__"
     ],
-    "description": "Deterministic SHA-256 text fingerprints. POST /v1/fingerprint with {\"text\": \"...\"} returns {\"sha256\": \"...\", \"bytes\": 0, \"characters\": 0, \"words\": 0, \"lines\": 0}. Output is deterministic for identical input and any caller can verify it with sha256sum. Typical request is under 10 KB of text; maximum body is 1000000 bytes.",
+    "description": "Deterministic SHA-256 text fingerprints. POST /v1/fingerprint with {\"text\": \"...\"} returns {\"sha256\": \"...\", \"bytes\": 0, \"characters\": 0, \"words\": 0, \"lines\": 0}. Output is deterministic for identical input and any caller can verify it with sha256sum. Guidance, not a measured guarantee: a typical request is under 10 KB of text; maximum body is 1000000 bytes.",
     "docs": "__DOCS_URL__",
     "results": "deterministic",
     "rpc_types": [
         {
             "backend_hint": "Text Fingerprint HTTP server, examples/backend.py; mount at /",
             "intent": "expected",
-            "notes": "GET /v1/version, GET /v1/health, POST /v1/fingerprint with JSON {\"text\": \"...\"}. Inputs arrive in the body. Every response, including errors, is a JSON object. Typical response is under 200 bytes.",
+            "notes": "GET /v1/version, GET /v1/health, POST /v1/fingerprint with JSON {\"text\": \"...\"}. Inputs arrive in the body. Every response except HEAD is a JSON object, including errors; HEAD responses carry headers only. Guidance, not a measured guarantee: a typical response is under 200 bytes.",
             "type": "REST"
         }
     ],
@@ -64,7 +64,7 @@
         ],
         "min_disk_gb": 1,
         "min_ram_gb": 1,
-        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers typical short text quickly; the 1 GB RAM and disk figures are conservative operator guidance, not a measured minimum, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
+        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers typical short text quickly; the 1 GB RAM and disk figures and the typical request and response sizes are conservative operator guidance, not measured minima or guarantees, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
     },
     "specs": [
         {

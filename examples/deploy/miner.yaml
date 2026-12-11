@@ -1,4 +1,5 @@
-# HA RelayMiner miner, Mainnet. Replace nothing here except, for production,
+# HA RelayMiner miner, Mainnet. Nothing to substitute here except, for
+# production,
 # the public Sauron endpoints with a full node you control.
 # Validate: pocket-relay-miner miner validate --config examples/deploy/miner.yaml
 redis:
