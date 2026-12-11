@@ -1,6 +1,6 @@
 # Evidence 11: clean reproduction from a fresh clone
 
-The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 6cd603973b190b69d39f4e128fcc47e6ecd9a084, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path; no node override was needed or used. A normal machine uses pocketd on PATH. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 7d9d7237c9a3001a73ce3b38344afdd346ed0235, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path; no node override was needed or used. A normal machine uses pocketd on PATH. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
 
 ## Clone command
 
@@ -25,7 +25,7 @@ Environment: inherited, no overrides
 Argv: git rev-parse HEAD
 Exit status: 0
 Raw stdout:
-6cd603973b190b69d39f4e128fcc47e6ecd9a084
+7d9d7237c9a3001a73ce3b38344afdd346ed0235
 Raw stderr:
 (empty)
 
@@ -54,109 +54,125 @@ Raw stdout:
 (empty)
 Raw stderr:
 test_access_log_covers_parse_errors_and_connection_limit (test_backend.BackendTest.test_access_log_covers_parse_errors_and_connection_limit) ... ok
-test_bad_input_is_json_400 (test_backend.BackendTest.test_bad_input_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.394}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.445}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.169}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.183}
+test_bad_input_is_json_400 (test_backend.BackendTest.test_bad_input_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.463}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.401}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.419}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.273}
 ok
-test_connection_limit_with_slow_client_then_release (test_backend.BackendTest.test_connection_limit_with_slow_client_then_release) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.172, "event": "connection_limit"}
-{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.243}
-{"method": "", "path": "", "status": 503, "duration_ms": 0.395, "event": "connection_limit"}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.232}
+test_connection_limit_with_slow_client_then_release (test_backend.BackendTest.test_connection_limit_with_slow_client_then_release) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.212, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.227}
+{"method": "", "path": "", "status": 503, "duration_ms": 0.299, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.351}
 ok
-test_connection_slots_refuse_without_a_thread (test_backend.BackendTest.test_connection_slots_refuse_without_a_thread) ... {"method": "", "path": "", "status": 503, "duration_ms": 50.188, "event": "connection_limit"}
+test_connection_slots_refuse_without_a_thread (test_backend.BackendTest.test_connection_slots_refuse_without_a_thread) ... {"method": "", "path": "", "status": 503, "duration_ms": 50.18, "event": "connection_limit"}
 ok
-test_content_type_required (test_backend.BackendTest.test_content_type_required) ... {"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.471}
+test_content_type_required (test_backend.BackendTest.test_content_type_required) ... {"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.387}
 ok
-test_declared_oversize_body_refused_before_read (test_backend.BackendTest.test_declared_oversize_body_refused_before_read) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.17}
+test_deadline_miss_logs_one_408_in_each_phase (test_backend.BackendTest.test_deadline_miss_logs_one_408_in_each_phase) ... ok
+test_declared_oversize_body_refused_before_read (test_backend.BackendTest.test_declared_oversize_body_refused_before_read) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.216}
 ok
-test_deeply_nested_json_is_json_400 (test_backend.BackendTest.test_deeply_nested_json_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.797}
+test_deeply_nested_json_is_json_400 (test_backend.BackendTest.test_deeply_nested_json_is_json_400) ... ok
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.898}
+test_duplicate_content_length_refused (test_backend.BackendTest.test_duplicate_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.16}
 ok
-test_duplicate_content_length_refused (test_backend.BackendTest.test_duplicate_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.197}
+test_duplicate_content_type_refused (test_backend.BackendTest.test_duplicate_content_type_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.129}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.125}
 ok
-test_duplicate_content_type_refused (test_backend.BackendTest.test_duplicate_content_type_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.157}
-{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.116}
+test_duplicate_json_keys_and_nonstandard_constants_refused (test_backend.BackendTest.test_duplicate_json_keys_and_nonstandard_constants_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.309}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.174}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.143}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.15}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.343}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.142}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.372}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.252}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.406}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.136}
 ok
-test_early_errors_with_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_early_errors_with_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
-{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.138}
-{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.183}
-{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.133}
+test_early_errors_with_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_early_errors_with_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.113}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.134}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.139}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.108}
 ok
-test_empty_and_unicode_text (test_backend.BackendTest.test_empty_and_unicode_text) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.414}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.363}
+test_empty_and_unicode_text (test_backend.BackendTest.test_empty_and_unicode_text) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.33}
 ok
-test_every_method_and_error_is_json (test_backend.BackendTest.test_every_method_and_error_is_json) ... {"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.273}
-{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.126}
-{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.301}
-{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.271}
-{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.285}
-{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.12}
-{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.264}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.366}
+test_every_method_and_error_is_json (test_backend.BackendTest.test_every_method_and_error_is_json) ... {"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.119}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.256}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.245}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.307}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.305}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.247}
+{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.29}
 ok
-test_expect_100_continue_gets_no_interim_response (test_backend.BackendTest.test_expect_100_continue_gets_no_interim_response) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.177}
+test_expect_100_continue_gets_no_interim_response (test_backend.BackendTest.test_expect_100_continue_gets_no_interim_response) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.168}
 ok
-test_fingerprint_exact_fields (test_backend.BackendTest.test_fingerprint_exact_fields) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.168}
+test_fingerprint_exact_fields (test_backend.BackendTest.test_fingerprint_exact_fields) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.182}
 ok
-test_get_with_body_refused_and_pipeline_does_not_desync (test_backend.BackendTest.test_get_with_body_refused_and_pipeline_does_not_desync) ... {"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.149}
-{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.146}
-{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.142}
+test_get_with_body_refused_and_pipeline_does_not_desync (test_backend.BackendTest.test_get_with_body_refused_and_pipeline_does_not_desync) ... {"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.122}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.148}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.128}
 ok
-test_head_has_headers_and_no_body (test_backend.BackendTest.test_head_has_headers_and_no_body) ... {"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.111}
+test_head_has_headers_and_no_body (test_backend.BackendTest.test_head_has_headers_and_no_body) ... {"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.116}
 ok
-test_health_proves_fingerprint_path (test_backend.BackendTest.test_health_proves_fingerprint_path) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.288}
+test_health_proves_fingerprint_path (test_backend.BackendTest.test_health_proves_fingerprint_path) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.279}
 ok
-test_identity_probe_pins_service_id (test_backend.BackendTest.test_identity_probe_pins_service_id) ... {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.319}
+test_identity_probe_pins_service_id (test_backend.BackendTest.test_identity_probe_pins_service_id) ... {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.259}
 ok
 test_invalid_config_exits_cleanly (test_backend.BackendTest.test_invalid_config_exits_cleanly) ... ok
-test_invalid_http_version_single_json_error_then_close (test_backend.BackendTest.test_invalid_http_version_single_json_error_then_close) ... {"method": "", "path": "", "status": 505, "duration_ms": 0.334}
+test_invalid_http_version_single_json_error_then_close (test_backend.BackendTest.test_invalid_http_version_single_json_error_then_close) ... {"method": "", "path": "", "status": 505, "duration_ms": 0.4}
 ok
-test_malformed_json_and_surrogate_are_json_400 (test_backend.BackendTest.test_malformed_json_and_surrogate_are_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.405}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.165}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.15}
+test_malformed_json_and_surrogate_are_json_400 (test_backend.BackendTest.test_malformed_json_and_surrogate_are_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.218}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.264}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.172}
 ok
-test_malformed_request_line_single_json_error_then_close (test_backend.BackendTest.test_malformed_request_line_single_json_error_then_close) ... {"method": "", "path": "", "status": 400, "duration_ms": 0.148}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.136}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.155}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.169}
+test_malformed_request_line_single_json_error_then_close (test_backend.BackendTest.test_malformed_request_line_single_json_error_then_close) ... {"method": "", "path": "", "status": 400, "duration_ms": 0.162}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.138}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.159}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.119}
 ok
-test_negative_and_invalid_content_length_refused (test_backend.BackendTest.test_negative_and_invalid_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.144}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.191}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.192}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.155}
+test_negative_and_invalid_content_length_refused (test_backend.BackendTest.test_negative_and_invalid_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.133}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.142}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.149}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.111}
 ok
 test_openapi_matches_backend (test_backend.BackendTest.test_openapi_matches_backend) ... ok
-test_oversize_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_oversize_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.138}
+test_oversize_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_oversize_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.15}
 ok
 test_rate_limit_identities_are_capped (test_backend.BackendTest.test_rate_limit_identities_are_capped) ... ok
 test_rate_limit_identities_expire (test_backend.BackendTest.test_rate_limit_identities_expire) ... ok
-test_rate_limit_when_enabled_and_probes_exempt (test_backend.BackendTest.test_rate_limit_when_enabled_and_probes_exempt) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.356}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.157}
-{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.26}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.276}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.114}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.184}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.221}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.119}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.117}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.275}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.253}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.133}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.11}
+test_rate_limit_when_enabled_and_probes_exempt (test_backend.BackendTest.test_rate_limit_when_enabled_and_probes_exempt) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.367}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.422}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.363}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.298}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.232}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.224}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.193}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.204}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.184}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.192}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.178}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.179}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.175}
 ok
-test_reject_drain_is_capped_with_continuous_sender (test_backend.BackendTest.test_reject_drain_is_capped_with_continuous_sender) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.077, "event": "connection_limit"}
+test_reject_drain_is_capped_with_continuous_sender (test_backend.BackendTest.test_reject_drain_is_capped_with_continuous_sender) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.15, "event": "connection_limit"}
 ok
-test_root_endpoint (test_backend.BackendTest.test_root_endpoint) ... {"method": "GET", "path": "/", "status": 200, "duration_ms": 0.379}
+test_response_headers_match_openapi_declaration (test_backend.BackendTest.test_response_headers_match_openapi_declaration) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.429}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.328}
+ok
+test_root_endpoint (test_backend.BackendTest.test_root_endpoint) ... {"method": "GET", "path": "/", "status": 200, "duration_ms": 0.132}
 ok
 test_server_bind_never_reverse_resolves_the_bind_host (test_backend.BackendTest.test_server_bind_never_reverse_resolves_the_bind_host) ... ok
-test_slow_trickle_hits_overall_request_deadline (test_backend.BackendTest.test_slow_trickle_hits_overall_request_deadline) ... ok
-test_successful_pipelined_requests_still_work (test_backend.BackendTest.test_successful_pipelined_requests_still_work) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.241}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.087}
+test_slow_trickle_hits_overall_request_deadline (test_backend.BackendTest.test_slow_trickle_hits_overall_request_deadline) ... {"method": "GET", "path": "/v1/health", "status": 408, "duration_ms": 1500.89}
 ok
-test_unknown_method_with_body_single_json_error_then_close (test_backend.BackendTest.test_unknown_method_with_body_single_json_error_then_close) ... {"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.319}
+test_successful_pipelined_requests_still_work (test_backend.BackendTest.test_successful_pipelined_requests_still_work) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.21}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.098}
+ok
+test_unknown_method_with_body_single_json_error_then_close (test_backend.BackendTest.test_unknown_method_with_body_single_json_error_then_close) ... {"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.337}
 ok
 
 ----------------------------------------------------------------------
-Ran 34 tests in 5.069s
+Ran 37 tests in 7.195s
 
 OK
 
@@ -728,11 +744,236 @@ ok: localhost refusal changed no deployment file
 ok: README preparation block accepts valid variables
 ok: valid preparation prints no placeholders left
 ok: valid preparation substituted hostname and service ID
+ok: preparation rerun with same values succeeds
+ok: same-value rerun prints success
+ok: preparation rerun with changed values refuses
+ok: changed rerun names stale values
+ok: changed rerun prints no success line
+ok: changed rerun changed no deployment file
+ok: preparation accepts replacement values and uppercase host
+ok: hostname lowercased and replacement values substituted
+ok: preparation refuses bad-checksum
+ok: preparation bad-checksum no success
+ok: preparation refuses owner-equals-operator
+ok: preparation owner-equals-operator no success
+ok: preparation refuses arpa
+ok: preparation arpa no success
+ok: preparation refuses alt
+ok: preparation alt no success
+ok: README Beta blocks extracted exactly
+ok: Beta copy guard copies when absent
+ok: Beta copy guard refuses existing copy
+ok: Beta copy refusal names existing directory
+ok: Beta copy guard never nested a second deploy directory
+ok: Beta conversion succeeds on prepared files
+ok: Beta conversion shows beta network
+ok: Beta conversion refuses placeholder drift
+ok: Beta conversion refuses chain-spacing drift
+ok: Beta conversion refuses block-spacing drift
+readme parsers strict
+ok: README embedded parsers refuse duplicate keys
+ok: show-service nul refused
+ok: show-service nul broadcast nothing
+ok: params nul refused
+ok: params nul broadcast nothing
+ok: balance nul refused
+ok: balance nul broadcast nothing
+ok: unsigned tx nul refused
+ok: unsigned tx nul broadcast nothing
+ok: unsigned tx nul deleted the artifact
+ok: broadcast nul refused
+ok: broadcast nul warns against blind retry
+ok: broadcast nul never polled query tx
+ok: query tx nul never commits
+ok: query tx nul prints no commitment
+ok: check-api-name nul exits 2
+ok: check-api-name nul shows no traceback
+ok: check-api-name nul never reports free
+ok: verify show-service nul fails
+ok: verify show-service nul never passes
+ok: verify on-chain card nul fails
+ok: verify on-chain card nul never passes
+ok: show-service invalid-utf8 refused
+ok: show-service invalid-utf8 broadcast nothing
+ok: params invalid-utf8 refused
+ok: params invalid-utf8 broadcast nothing
+ok: balance invalid-utf8 refused
+ok: balance invalid-utf8 broadcast nothing
+ok: unsigned tx invalid-utf8 refused
+ok: unsigned tx invalid-utf8 broadcast nothing
+ok: unsigned tx invalid-utf8 deleted the artifact
+ok: broadcast invalid-utf8 refused
+ok: broadcast invalid-utf8 warns against blind retry
+ok: broadcast invalid-utf8 never polled query tx
+ok: query tx invalid-utf8 never commits
+ok: query tx invalid-utf8 prints no commitment
+ok: check-api-name invalid-utf8 exits 2
+ok: check-api-name invalid-utf8 shows no traceback
+ok: check-api-name invalid-utf8 never reports free
+ok: verify show-service invalid-utf8 fails
+ok: verify show-service invalid-utf8 never passes
+ok: verify on-chain card invalid-utf8 fails
+ok: verify on-chain card invalid-utf8 never passes
+ok: verify local dup-card fails
+ok: verify local dup-card named as local card
+ok: verify local dup-card never passes
+ok: verify local not-json-card fails
+ok: verify local not-json-card named as local card
+ok: verify local not-json-card never passes
+ok: verify local nul-card fails
+ok: verify local nul-card named as local card
+ok: verify local nul-card never passes
+ok: verify local invalid-card fails
+ok: verify local invalid-card named as local card
+ok: verify local invalid-card never passes
+ok: verify card-duplicate fails
+ok: verify card-duplicate named as on-chain card
+ok: verify card-duplicate never passes
+ok: verify card-not-json fails
+ok: verify card-not-json named as on-chain card
+ok: verify card-not-json never passes
+ok: verify SERVICE_NAME '-Text Fingerprint' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME ' Text Fingerprint' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME 'Text Fingerprint ' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME 'Text Fingerprint!' fails
+ok: verify bad SERVICE_NAME named
+ok: verify overlong SERVICE_NAME fails
+ok: verify PORT=00 fails
+ok: verify PORT=00 leading zeros named
+ok: verify PORT=01 fails
+ok: verify PORT=01 leading zeros named
+ok: verify PORT=08080 fails
+ok: verify PORT=08080 leading zeros named
+ok: dry run unsigned wrong-service refused
+ok: dry run unsigned wrong-service broadcast nothing
+ok: dry run unsigned wrong-service deleted the artifact
+ok: dry run unsigned wrong-name refused
+ok: dry run unsigned wrong-name broadcast nothing
+ok: dry run unsigned wrong-name deleted the artifact
+ok: dry run unsigned wrong-units refused
+ok: dry run unsigned wrong-units broadcast nothing
+ok: dry run unsigned wrong-units deleted the artifact
+ok: dry run unsigned wrong-type refused
+ok: dry run unsigned wrong-type broadcast nothing
+ok: dry run unsigned wrong-type deleted the artifact
+ok: dry run unsigned empty-messages refused
+ok: dry run unsigned empty-messages broadcast nothing
+ok: dry run unsigned empty-messages deleted the artifact
+ok: dry run unsigned two-messages refused
+ok: dry run unsigned two-messages broadcast nothing
+ok: dry run unsigned two-messages deleted the artifact
+ok: dry run unsigned duplicate-keys refused
+ok: dry run unsigned duplicate-keys broadcast nothing
+ok: dry run unsigned duplicate-keys deleted the artifact
+ok: dry run unsigned fail refused
+ok: dry run unsigned fail broadcast nothing
+ok: dry run unsigned fail deleted the artifact
+ok: dry run unsigned matching message succeeds
+ok: dry run artifact carries the matching message
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%79our-domain.com/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%2579our-domain.org/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%252579our-domain.net/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/replace%2dwith-yours
+ok: make-card refuses encoded or your-domain URL https://docs.your-domain.org/docs
+ok: make-card refuses encoded or your-domain URL https://docs.your-domain.io/docs
+ok: make-card refuses encoded or your-domain URL https://your-domain.dev/docs
+ok: card gate encoded-placeholder refused
+ok: card gate encoded-placeholder broadcast nothing
+ok: card gate double-encoded-placeholder refused
+ok: card gate double-encoded-placeholder broadcast nothing
+ok: card gate triple-encoded-placeholder refused
+ok: card gate triple-encoded-placeholder broadcast nothing
+ok: card gate your-domain-org-docs refused
+ok: card gate your-domain-org-docs broadcast nothing
+ok: card gate schema-missing refused
+ok: card gate schema-missing broadcast nothing
+ok: card gate schema-wrong refused
+ok: card gate schema-wrong broadcast nothing
+ok: card gate rpc-types-missing refused
+ok: card gate rpc-types-missing broadcast nothing
+ok: card gate rpc-types-empty refused
+ok: card gate rpc-types-empty broadcast nothing
+ok: card gate rpc-types-wrong refused
+ok: card gate rpc-types-wrong broadcast nothing
+ok: card gate description-missing refused
+ok: card gate description-missing broadcast nothing
+ok: card gate access-missing refused
+ok: card gate access-missing broadcast nothing
+ok: card gate results-missing refused
+ok: card gate results-missing broadcast nothing
+ok: card gate serving-backend-missing refused
+ok: card gate serving-backend-missing broadcast nothing
+ok: card gate implementations-empty refused
+ok: card gate implementations-empty broadcast nothing
+ok: card gate min-ram-missing refused
+ok: card gate min-ram-missing broadcast nothing
+ok: card gate specs-kind-wrong refused
+ok: card gate specs-kind-wrong broadcast nothing
+ok: large params registration succeeds
+ok: long URLs with ALLOW_LARGE_CARD generate and dry run
+ok: long URL dry run broadcast nothing
+ok: long URLs without ALLOW_LARGE_CARD refused
+ok: long URL refusal broadcast nothing
+ok: card mutated after the gate still registers the gated copy
+ok: broadcast used the private gated card copy
+ok: mutation really happened after the gate
+ok: deploy check passes replacement-reader and relay.replacement.dev
+ok: deploy replacement values print no placeholders
+ok: deploy check passes matching environment values
+ok: deploy check refuses stale SERVICE_ID=other-service
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale OWNER_ADDRESS=pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale OPERATOR_ADDRESS=pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale RELAY_HOSTNAME=relay.other.dev
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses endpoint localhost
+ok: deploy endpoint localhost never passes
+ok: deploy check refuses endpoint relay.localhost
+ok: deploy endpoint relay.localhost never passes
+ok: deploy check refuses endpoint relay.foo.arpa
+ok: deploy endpoint relay.foo.arpa never passes
+ok: deploy check refuses endpoint relay.foo.alt
+ok: deploy endpoint relay.foo.alt never passes
+ok: deploy check refuses endpoint relay.foo.internal
+ok: deploy endpoint relay.foo.internal never passes
+ok: deploy check refuses endpoint relay.foo.local
+ok: deploy endpoint relay.foo.local never passes
+ok: deploy check refuses endpoint 127.0.0.1
+ok: deploy endpoint 127.0.0.1 never passes
+ok: deploy check refuses endpoint relay.your-domain.org
+ok: deploy endpoint relay.your-domain.org never passes
+ok: deploy check passes a valid supplier-keys.yaml
+ok: deploy check refuses placeholder supplier key
+ok: deploy check refuses malformed supplier key
+ok: deploy malformed supplier key named
+ok: deploy check refuses empty supplier keys
+ok: deploy check passes a matching real Caddyfile
+ok: deploy check refuses stale hostname in real Caddyfile
+ok: deploy stale Caddyfile named
+ok: deploy check refuses placeholder in real Caddyfile
+ok: deploy check invalid UTF-8 fails closed
+ok: deploy invalid UTF-8 named
+ok: deploy header Caddyfile.example points at Part 8 preparation
+ok: deploy header app_stake_config.yaml points at Part 8 preparation
+ok: deploy header docker-compose.yaml points at Part 8 preparation
+ok: deploy header miner.yaml points at Part 8 preparation
+ok: deploy header pocket-ap.yaml points at Part 8 preparation
+ok: deploy header redis.conf points at Part 8 preparation
+ok: deploy header relayer.yaml points at Part 8 preparation
+ok: deploy header sage-service.yaml points at Part 8 preparation
+ok: deploy header supplier-keys.example.yaml points at Part 8 preparation
+ok: deploy header supplier_stake_config.yaml points at Part 8 preparation
+ok: compose header covers placeholder check and start directory
+ok: stake header app_stake_config.yaml covers both networks
+ok: stake header supplier_stake_config.yaml covers both networks
 PASS: all script tests passed
 Raw stderr:
 (empty)
-
-Note: Every fake pocketd JSON response in this run is pretty-printed across multiple lines, the shape real pocketd uses for query output.
 
 ## Live Beta verification
 
@@ -742,6 +983,7 @@ Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd
 Argv: ./examples/verify.sh
 Exit status: 0
 Raw stdout:
+local card strict-parses as one JSON object
 == identity ==
 {"service": "text-fingerprint-v1", "version": "0.2.0"}
 identity ok: text-fingerprint-v1 0.2.0
@@ -760,11 +1002,11 @@ bad input ok: HTTP 400 with a JSON error
 == service live on beta ==
 on-chain record ok: {'id': 'text-fingerprint-v1', 'name': 'Text Fingerprint', 'compute_units_per_relay': '500', 'owner_address': 'pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2'}
 == raw card byte comparison ==
+local card strict-parses as one JSON object
+on-chain card strict-parses as one JSON object
 cmp: examples/card.json and the on-chain card are byte identical
 sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
 PASS: backend, identity, health, fingerprint, and on-chain record verified
 Raw stderr:
 (empty)
-
-Note: Read-only queries against the live Beta service. Nothing was broadcast and no POKT was spent.
 
