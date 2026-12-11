@@ -1,7 +1,7 @@
 # TLS reverse proxy shape. Point the hostname DNS at this host, open
 # TCP 80 and 443, and Caddy obtains a publicly trusted certificate.
 # No authentication: every relay request is already signed.
-# Before use, run the README Part 8 preparation from the repo root
+# Before use, run the docs/10-relayminer-and-production-backend.md preparation from the repo root
 # with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
 # RELAY_HOSTNAME set to your current values. Preparation substitutes
 # the service ID, both addresses, and the relay hostname across the

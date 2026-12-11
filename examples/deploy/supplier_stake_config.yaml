@@ -1,6 +1,6 @@
 # Supplier stake config. The same file shape serves Beta and
 # Mainnet; only the network flag and the live amounts differ.
-# Before use, run the README Part 8 preparation from the repo root
+# Before use, run the docs/10-relayminer-and-production-backend.md preparation from the repo root
 # with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
 # RELAY_HOSTNAME set to your current values. Preparation substitutes
 # the service ID, both addresses, and the relay hostname across the
@@ -14,7 +14,7 @@
 #   pocketd query supplier params --network=beta -o json
 #   pocketd query supplier params --network=main -o json
 # The shipped amount is a starting point, not a promise for either
-# network. Stake from examples/deploy exactly, following the README
+# network. Stake from examples/deploy exactly, following docs/08-deploy-on-mainnet.md
 # Part 8 supplier stake step for your network. The public endpoint
 # must be your own public https hostname; localhost, reserved, and
 # raw IP endpoints are refused by the placeholder check.

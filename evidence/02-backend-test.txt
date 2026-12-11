@@ -1,6 +1,6 @@
 # Evidence 02: backend identity, health, fingerprint, refusals, tests
 
-The backend ran on port 18080 for this capture to avoid clashing with anything on the default port 8080. The README shows the same commands on port 8080 with the reader's own service ID. Captured command blocks below record exact argv, working directory, environment, date, exit status, and raw output. The backend startup block records the long-running process separately. Duplicate JSON keys and non-standard constants are refused, and the test suite covers deadline-miss 408 logging in the request line, header, and body phases.
+The backend ran on port 18080 for this capture to avoid clashing with anything on the default port 8080. docs/01-run-the-backend.md shows the same commands on port 8080 with the reader's own service ID. Captured command blocks below record exact argv, working directory, environment, date, exit status, and raw output. The backend startup block records the long-running process separately. Duplicate JSON keys and non-standard constants are refused, and the test suite covers deadline-miss 408 logging in the request line, header, and body phases.
 
 ## Backend startup for this capture
 

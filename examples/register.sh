@@ -475,7 +475,7 @@ if [ ! -f "$CARD_FILE" ]; then
   if [ -z "${DOCS_URL:-}" ] || [ -z "${SPEC_URL:-}" ] || [ -z "${OPERATOR_DOCS_URL:-}" ]; then
     echo "Refusing: $CARD_FILE does not exist and DOCS_URL, SPEC_URL, and" >&2
     echo "OPERATOR_DOCS_URL are not all set, so the card cannot be generated." >&2
-    echo "Generate it first with examples/make-card.py. See the README." >&2
+    echo "Generate it first with examples/make-card.py. See docs/04-generate-and-validate-the-card.md." >&2
     exit 1
   fi
   if [ "${ALLOW_LARGE_CARD:-0}" = "1" ]; then

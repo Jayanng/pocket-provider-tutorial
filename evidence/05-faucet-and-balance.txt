@@ -10,7 +10,7 @@ Environment: not recorded; keyring home ~/.pocket-provider-beta
 Argv: not recorded; no mnemonic was recorded
 Exit status: not recorded
 Status: from registration, not re-run. Summary only; no raw output was recorded for this step.
-Summary: the Beta registration signer key name is provider, in the keyring at ~/.pocket-provider-beta, public address pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2. The mnemonic was discarded at key creation and never captured or written down. There is no mnemonic backup. Control of the Beta service depends entirely on retaining the existing keyring. Readers must write their own mnemonic down offline, as README Part 5 instructs.
+Summary: the Beta registration signer key name is provider, in the keyring at ~/.pocket-provider-beta, public address pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2. The mnemonic was discarded at key creation and never captured or written down. There is no mnemonic backup. Control of the Beta service depends entirely on retaining the existing keyring. Readers must write their own mnemonic down offline, as docs/05-create-a-beta-account.md instructs.
 
 ## Faucet grant
 

@@ -3,7 +3,7 @@
 # endpoint is localhost, reserved, or a raw IP address, or if the
 # files do not carry the current values from the environment.
 #
-# Run the README Part 8 preparation first, from the repo root, with
+# Run the docs/10-relayminer-and-production-backend.md preparation first, from the repo root, with
 # OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and RELAY_HOSTNAME set.
 # Preparation substitutes those values and runs this check. To run the
 # check again by hand, start from examples/deploy (or
@@ -292,7 +292,7 @@ for name, files in assertions:
                 f"{filename} does not contain the current {name} "
                 f"value {value}; it still carries a stale value. "
                 "Restore the deploy files from git or start from a "
-                "fresh copy, then run the README Part 8 preparation "
+                "fresh copy, then run the docs/10-relayminer-and-production-backend.md preparation "
                 "once with the new values"
             )
 

@@ -1,8 +1,8 @@
 # pocket-ap relay test client. The application key comes from the
 # POCKET_APP_PRIVATE_KEY environment variable, never from this file.
 # The shipped network value is main; the Beta rehearsal copy sets it
-# to beta, as the README Part 8 table lists.
-# Before use, run the README Part 8 preparation from the repo root
+# to beta, as the docs/08-deploy-on-mainnet.md table lists.
+# Before use, run the docs/10-relayminer-and-production-backend.md preparation from the repo root
 # with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
 # RELAY_HOSTNAME set to your current values. Preparation substitutes
 # the service ID, both addresses, and the relay hostname across the
@@ -10,7 +10,7 @@
 # placeholders left. Then work from examples/deploy exactly, or
 # examples/deploy-beta for the Beta rehearsal copy.
 # Preparation puts your SERVICE_ID in the listener below. Run
-# pocket-ap from examples/deploy exactly, following the README
+# pocket-ap from examples/deploy exactly, following docs/08-deploy-on-mainnet.md
 # Part 8 relay test step for your network.
 network: main
 listeners:

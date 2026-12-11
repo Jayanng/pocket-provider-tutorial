@@ -1971,7 +1971,7 @@ for PLACEHOLDER_URL in \
       "$GOOD_SPEC" "$PLACEHOLDER_URL" "2026-12-11")"
 done
 
-# The exact README Part 8 preparation block, pasted without set -e:
+# The exact docs/10 preparation block, pasted without set -e:
 # unset variables refuse and change nothing, localhost refuses and
 # changes nothing, valid variables substitute and pass.
 python3 - "$WORK_DIR/readme-prepare.sh" <<'PYEOF'
@@ -1979,13 +1979,13 @@ import re
 import sys
 from pathlib import Path
 
-readme = Path("README.md").read_text(encoding="utf-8")
+readme = Path("docs/10-relayminer-and-production-backend.md").read_text(encoding="utf-8")
 blocks = re.findall(r"```bash\n(.*?)```", readme, re.DOTALL)
 prepare = [block for block in blocks if "prepare_deploy_files" in block]
 assert len(prepare) == 1, f"found {len(prepare)} preparation blocks"
 Path(sys.argv[1]).write_text(prepare[0], encoding="utf-8")
 PYEOF
-check "README preparation block extracted exactly" 0 $?
+check "Tutorial preparation block extracted exactly" 0 $?
 PREPARE_TEST_DIR="$WORK_DIR/prepare-check"
 mkdir -p "$PREPARE_TEST_DIR/examples"
 cp -R examples/deploy "$PREPARE_TEST_DIR/examples/deploy"
@@ -1999,7 +1999,7 @@ cp "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example" \
     -u RELAY_HOSTNAME -u DEPLOY_DIR \
     bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
 ) >"$WORK_DIR/out.txt" 2>&1
-check "README preparation block refuses unset variables" 1 $?
+check "Tutorial preparation block refuses unset variables" 1 $?
 check_output_contains "preparation refusal names the empty variable" \
   "is unset or empty"
 check_output_not_contains "preparation refusal prints no success line" \
@@ -2021,7 +2021,7 @@ fi
   RELAY_HOSTNAME=localhost \
   bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
 ) >"$WORK_DIR/out.txt" 2>&1
-check "README preparation block refuses localhost" 1 $?
+check "Tutorial preparation block refuses localhost" 1 $?
 check_output_not_contains "localhost refusal prints no success line" \
   "no placeholders left"
 if cmp -s "$WORK_DIR/supplier-stake-before.yaml" \
@@ -2041,7 +2041,7 @@ fi
   RELAY_HOSTNAME=relay.fingerprint-docs.dev \
   bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
 ) >"$WORK_DIR/out.txt" 2>&1
-check "README preparation block accepts valid variables" 0 $?
+check "Tutorial preparation block accepts valid variables" 0 $?
 check_output_contains "valid preparation prints no placeholders left" \
   "no placeholders left"
 if grep -Fq "relay.fingerprint-docs.dev" \
@@ -2054,7 +2054,7 @@ else
   FAILURES=$((FAILURES + 1))
 fi
 
-# README block checks: preparation rerun, validation, Beta
+# Tutorial block checks: preparation rerun, validation, Beta
 # conversion, copy guard, and embedded parsers.
 run_prepare() {
   (
@@ -2122,14 +2122,14 @@ for BAD_PREPARE in bad-checksum owner-equals-operator arpa alt; do
     "no placeholders left"
 done
 
-# Exact Beta conversion and copy guard blocks from the README.
+# Exact Beta conversion and copy guard blocks from docs/08.
 python3 - "$WORK_DIR/readme-beta-convert.sh" \
   "$WORK_DIR/readme-beta-copy.sh" <<'PYEOF'
 import re
 import sys
 from pathlib import Path
 
-readme = Path("README.md").read_text(encoding="utf-8")
+readme = Path("docs/08-deploy-on-mainnet.md").read_text(encoding="utf-8")
 blocks = re.findall(r"```bash\n(.*?)```", readme, re.DOTALL)
 for marker, target in (
     ("convert_beta_endpoints", sys.argv[1]),
@@ -2139,7 +2139,7 @@ for marker, target in (
     assert len(found) == 1, f"found {len(found)} {marker} blocks"
     Path(target).write_text(found[0], encoding="utf-8")
 PYEOF
-check "README Beta blocks extracted exactly" 0 $?
+check "Tutorial Beta blocks extracted exactly" 0 $?
 BETA_TEST_DIR="$WORK_DIR/beta-check"
 mkdir -p "$BETA_TEST_DIR/examples"
 cp -R examples/deploy "$BETA_TEST_DIR/examples/deploy"
@@ -2197,9 +2197,9 @@ for DRIFT in placeholder chain-spacing block-spacing; do
   check "Beta conversion refuses $DRIFT drift" 1 $?
 done
 
-# Exact README embedded parsers refuse duplicate keys. Extract the
+# Exact tutorial embedded parsers refuse duplicate keys. Extract the
 # python3 -c programs from the Part 5 and Part 6 blocks and the
-# heredoc from the Part 8 card confirmation, then feed duplicates.
+# heredoc from the docs/09 card confirmation, then feed duplicates.
 python3 - "$WORK_DIR" <<'PYEOF'
 import re
 import subprocess
@@ -2207,7 +2207,7 @@ import sys
 from pathlib import Path
 
 work = Path(sys.argv[1])
-readme = Path("README.md").read_text(encoding="utf-8")
+readme = "\n".join(Path(f).read_text(encoding="utf-8") for f in ("docs/05-create-a-beta-account.md", "docs/06-register-on-beta.md", "docs/09-mainnet-accounts-and-registration.md"))
 programs = re.findall(r"python3 -c '\n(.*?)'\)\"", readme, re.DOTALL)
 assert len(programs) == 2, f"found {len(programs)} embedded parsers"
 balance, tx = programs
@@ -2249,9 +2249,9 @@ result = subprocess.run(
 )
 assert result.returncode == 1, result.stdout + result.stderr
 assert "duplicate key" in result.stderr, result.stderr
-print("readme parsers strict")
+print("tutorial parsers strict")
 PYEOF
-check "README embedded parsers refuse duplicate keys" 0 $?
+check "Tutorial embedded parsers refuse duplicate keys" 0 $?
 
 # 37. Malformed pocketd output and related checks.
 #
@@ -2636,7 +2636,7 @@ for DEPLOY_FILE in Caddyfile.example app_stake_config.yaml \
   docker-compose.yaml miner.yaml pocket-ap.yaml redis.conf \
   relayer.yaml sage-service.yaml supplier-keys.example.yaml \
   supplier_stake_config.yaml; do
-  if grep -Fq "README Part 8 preparation" \
+  if grep -Fq "docs/10-relayminer-and-production-backend.md preparation" \
       "examples/deploy/$DEPLOY_FILE" \
     && grep -Fq "OWNER_ADDRESS" "examples/deploy/$DEPLOY_FILE" \
     && grep -Fq "OPERATOR_ADDRESS" "examples/deploy/$DEPLOY_FILE" \

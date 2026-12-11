@@ -2,7 +2,7 @@
 # supplier-keys.yaml in examples/deploy exactly, mode 0600,
 # containing your operator private key, exported from your keyring.
 # supplier-keys.yaml is git-ignored. Never commit a real key.
-# Before use, run the README Part 8 preparation from the repo root
+# Before use, run the docs/10-relayminer-and-production-backend.md preparation from the repo root
 # with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
 # RELAY_HOSTNAME set to your current values. Preparation substitutes
 # the service ID, both addresses, and the relay hostname across the

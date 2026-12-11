@@ -559,15 +559,15 @@ ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.
 ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
 ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
 ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
-ok: README preparation block extracted exactly
-ok: README preparation block refuses unset variables
+ok: Tutorial preparation block extracted exactly
+ok: Tutorial preparation block refuses unset variables
 ok: preparation refusal names the empty variable
 ok: preparation refusal prints no success line
 ok: preparation refusal changed no deployment file
-ok: README preparation block refuses localhost
+ok: Tutorial preparation block refuses localhost
 ok: localhost refusal prints no success line
 ok: localhost refusal changed no deployment file
-ok: README preparation block accepts valid variables
+ok: Tutorial preparation block accepts valid variables
 ok: valid preparation prints no placeholders left
 ok: valid preparation substituted hostname and service ID
 ok: preparation rerun with same values succeeds
@@ -586,7 +586,7 @@ ok: preparation refuses arpa
 ok: preparation arpa no success
 ok: preparation refuses alt
 ok: preparation alt no success
-ok: README Beta blocks extracted exactly
+ok: Tutorial Beta blocks extracted exactly
 ok: Beta copy guard copies when absent
 ok: Beta copy guard refuses existing copy
 ok: Beta copy refusal names existing directory
@@ -596,8 +596,8 @@ ok: Beta conversion shows beta network
 ok: Beta conversion refuses placeholder drift
 ok: Beta conversion refuses chain-spacing drift
 ok: Beta conversion refuses block-spacing drift
-readme parsers strict
-ok: README embedded parsers refuse duplicate keys
+tutorial parsers strict
+ok: Tutorial embedded parsers refuse duplicate keys
 ok: show-service nul refused
 ok: show-service nul broadcast nothing
 ok: params nul refused
@@ -798,5 +798,3 @@ ok: compose header covers placeholder check and start directory
 ok: stake header app_stake_config.yaml covers both networks
 ok: stake header supplier_stake_config.yaml covers both networks
 PASS: all script tests passed
-Raw stderr:
-(empty)

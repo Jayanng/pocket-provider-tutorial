@@ -1,6 +1,6 @@
 # Evidence 08: Mainnet parameters, read only
 
-These are live read-only queries so the Mainnet instructions in the README carry real numbers. Query them again before any Mainnet transaction. Governance can change them.
+These are live read-only queries so the Mainnet instructions in docs/08-deploy-on-mainnet.md carry real numbers. Query them again before any Mainnet transaction. Governance can change them.
 
 ## Mainnet service params
 
