@@ -1519,8 +1519,9 @@ output, or labels the block a summary where raw output is not what it
 shows. Historical Beta steps that cannot be re-run, the faucet grant and
 the registration broadcast, are labelled historical, and their results
 are re-queried live in later evidence. Evidence 11 is recaptured from a
-fresh clone at the final commit and records that commit, so the clean
-reproduction proves the exact tree you are reading.
+fresh clone at the recorded final code commit, so the clean
+reproduction proves the exact code tree; the evidence commit on top of
+it changes no code.
 
 - `evidence/01-install-and-checksum.txt`: release checksums for every
   platform, archive verification, binary version.
@@ -1549,8 +1550,9 @@ reproduction proves the exact tree you are reading.
   check-api-name pagination, run against a fake pocketd so nothing
   broadcasts.
 - `evidence/11-clean-reproduction.txt`: backend tests, script tests, and
-  live verification from a fresh clone at the final commit, with the
-  commit, clean status, exact argv, and live result recorded.
+  live verification from a fresh clone at the recorded final code
+  commit, with the commit, clean status, exact argv, and live result
+  recorded.
 - `evidence/12-pricing.txt`: cost-per-relay arithmetic and the live
   settlement distribution from the tokenomics parameters, with the
   executable commands recorded.

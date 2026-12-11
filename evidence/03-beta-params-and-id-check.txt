@@ -161,3 +161,30 @@ main services 282 min 1 p10 889 p25 1579 median 5000 p75 100000 p95 100000 max 5
 Raw stderr:
 (empty)
 Method: every service is read with page-limit 1000 and increasing page-offset until a short page, so registries larger than one page are fully counted. Percentiles use the nearest-rank method. Beta queries carry the sandbox --node forwarder. Mainnet queries use the public endpoints.
+
+## Exact live NotFound shape for a free ID
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query service show-service text-fingerprint-your-unique-suffix --network=beta --node tcp://127.0.0.1:26657 -o json
+Exit status: 1
+Raw stdout:
+(empty)
+Raw stderr:
+rpc error: code = NotFound desc = service ID not found: "text-fingerprint-your-unique-suffix"
+Note: This exact stderr line naming the requested ID, with exit status 1, is the only result register.sh counts as free. --node tcp://127.0.0.1:26657 is the author's sandbox RPC forwarder; a normal machine omits it.
+
+## API name claim check with pagination total
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Argv: /usr/bin/python3 examples/check-api-name.py text-fingerprint-api --network beta --allow-service text-fingerprint-v1
+Exit status: 0
+Raw stdout:
+checked 144 services on beta (15 without a card); text-fingerprint-api claimed by: ['text-fingerprint-v1']
+ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
+Raw stderr:
+(empty)
+Note: The checker passes --page-count-total on every registry page, so the total and pagination fail-closed checks engage against live responses.

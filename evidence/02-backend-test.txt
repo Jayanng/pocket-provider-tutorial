@@ -7,7 +7,7 @@ The backend ran on port 18080 for this capture to avoid clashing with anything o
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: curl -s http://127.0.0.1:18080/v1/version
+Argv: curl -q -s http://127.0.0.1:18080/v1/version
 Exit status: 0
 Raw stdout:
 {"service": "text-fingerprint-v1", "version": "0.2.0"}
@@ -19,7 +19,7 @@ Raw stderr:
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: curl -s http://127.0.0.1:18080/v1/health
+Argv: curl -q -s http://127.0.0.1:18080/v1/health
 Exit status: 0
 Raw stdout:
 {"status": "ok", "service": "text-fingerprint-v1", "version": "0.2.0", "self_test": "passed"}
@@ -31,20 +31,21 @@ Raw stderr:
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: curl -s -X POST http://127.0.0.1:18080/v1/fingerprint -H 'Content-Type: application/json' -d '{"text": "Pocket Network"}'
+Argv: curl -q -s -X POST http://127.0.0.1:18080/v1/fingerprint -H 'Content-Type: application/json' -d '{"text": "Pocket Network"}'
 Exit status: 0
 Raw stdout:
 {"sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356", "bytes": 14, "characters": 14, "words": 2, "lines": 1}
 Raw stderr:
 (empty)
 
-## Bad input refused with a JSON error
+## Bad input refused
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: curl -s -w '
-HTTP %{http_code}' -X POST http://127.0.0.1:18080/v1/fingerprint -H 'Content-Type: application/json' -d '{"text": 42}'
+Argv: curl -q -s -w '
+HTTP %{http_code}
+' -X POST http://127.0.0.1:18080/v1/fingerprint -H 'Content-Type: application/json' -d '{"text": 42}'
 Exit status: 0
 Raw stdout:
 {"error": "expected JSON with a text string"}
@@ -52,36 +53,18 @@ HTTP 400
 Raw stderr:
 (empty)
 
-## Declared oversize body refused before reading
+## Declared oversize body refused before read
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 -c 'import socket; s=socket.create_connection(('"'"'127.0.0.1'"'"',18080),timeout=5); s.sendall(b'"'"'POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 1000001\r\nConnection: close\r\n\r\n'"'"'); print(s.makefile('"'"'rb'"'"').read().decode())'
+Argv: curl -q -s -w '
+HTTP %{http_code}
+' -X POST http://127.0.0.1:18080/v1/fingerprint -H 'Content-Type: application/json' -H 'Content-Length: 1000001' -d '{"text": "x"}'
 Exit status: 0
 Raw stdout:
-HTTP/1.1 413 Request Entity Too Large
-Server: TextFingerprint 
-Date: Fri, 11 Dec 2026 09:00:08 GMT
-Content-Type: application/json
-Content-Length: 49
-Cache-Control: no-store
-X-Content-Type-Options: nosniff
-Connection: close
-
 {"error": "body too large", "max_bytes": 1000000}
-Raw stderr:
-(empty)
-
-## Independent cross-check
-
-Date: 2026-12-11
-Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
-Environment: inherited, no overrides
-Argv: bash -c 'printf '"'"'Pocket Network'"'"' | sha256sum'
-Exit status: 0
-Raw stdout:
-bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356  -
+HTTP 413
 Raw stderr:
 (empty)
 
@@ -90,100 +73,81 @@ Raw stderr:
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 -m unittest discover -s tests -v
+Argv: /usr/bin/python3 -m unittest discover -s tests
 Exit status: 0
 Raw stdout:
 (empty)
 Raw stderr:
-test_bad_input_is_json_400 (test_backend.BackendTest.test_bad_input_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.406}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.487}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.31}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.329}
-ok
-test_connection_limit_with_slow_client_then_release (test_backend.BackendTest.test_connection_limit_with_slow_client_then_release) ... {"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.272}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.365}
-ok
-test_connection_slots_refuse_without_a_thread (test_backend.BackendTest.test_connection_slots_refuse_without_a_thread) ... ok
-test_content_type_required (test_backend.BackendTest.test_content_type_required) ... {"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.388}
-ok
-test_declared_oversize_body_refused_before_read (test_backend.BackendTest.test_declared_oversize_body_refused_before_read) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.227}
-ok
-test_deeply_nested_json_is_json_400 (test_backend.BackendTest.test_deeply_nested_json_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.804}
-ok
-test_duplicate_content_length_refused (test_backend.BackendTest.test_duplicate_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.132}
-ok
-test_duplicate_content_type_refused (test_backend.BackendTest.test_duplicate_content_type_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.138}
-{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.179}
-ok
-test_early_errors_with_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_early_errors_with_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.142}
-{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.155}
-{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.138}
-{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.131}
-ok
-test_empty_and_unicode_text (test_backend.BackendTest.test_empty_and_unicode_text) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.323}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.156}
-ok
-test_every_method_and_error_is_json (test_backend.BackendTest.test_every_method_and_error_is_json) ... {"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.131}
-{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.284}
-{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.257}
-{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.157}
-{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.273}
-{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.239}
-ok
-test_expect_100_continue_gets_no_interim_response (test_backend.BackendTest.test_expect_100_continue_gets_no_interim_response) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.145}
-ok
-test_fingerprint_exact_fields (test_backend.BackendTest.test_fingerprint_exact_fields) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.432}
-ok
-test_get_with_body_refused_and_pipeline_does_not_desync (test_backend.BackendTest.test_get_with_body_refused_and_pipeline_does_not_desync) ... {"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.183}
-{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.161}
-{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.163}
-ok
-test_head_has_headers_and_no_body (test_backend.BackendTest.test_head_has_headers_and_no_body) ... {"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.129}
-ok
-test_health_proves_fingerprint_path (test_backend.BackendTest.test_health_proves_fingerprint_path) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.261}
-ok
-test_identity_probe_pins_service_id (test_backend.BackendTest.test_identity_probe_pins_service_id) ... {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.272}
-ok
-test_invalid_config_exits_cleanly (test_backend.BackendTest.test_invalid_config_exits_cleanly) ... ok
-test_invalid_http_version_single_json_error_then_close (test_backend.BackendTest.test_invalid_http_version_single_json_error_then_close) ... ok
-test_malformed_json_and_surrogate_are_json_400 (test_backend.BackendTest.test_malformed_json_and_surrogate_are_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.464}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.955}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.926}
-ok
-test_malformed_request_line_single_json_error_then_close (test_backend.BackendTest.test_malformed_request_line_single_json_error_then_close) ... ok
-test_negative_and_invalid_content_length_refused (test_backend.BackendTest.test_negative_and_invalid_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.415}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.218}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.478}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.349}
-ok
-test_openapi_matches_backend (test_backend.BackendTest.test_openapi_matches_backend) ... ok
-test_oversize_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_oversize_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.175}
-ok
-test_rate_limit_identities_are_capped (test_backend.BackendTest.test_rate_limit_identities_are_capped) ... ok
-test_rate_limit_identities_expire (test_backend.BackendTest.test_rate_limit_identities_expire) ... ok
-test_rate_limit_when_enabled_and_probes_exempt (test_backend.BackendTest.test_rate_limit_when_enabled_and_probes_exempt) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.726}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.765}
-{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.787}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.335}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.3}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.145}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.123}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.144}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.129}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.238}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.201}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.238}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.205}
-ok
-test_root_endpoint (test_backend.BackendTest.test_root_endpoint) ... {"method": "GET", "path": "/", "status": 200, "duration_ms": 0.217}
-ok
-test_server_bind_never_reverse_resolves_the_bind_host (test_backend.BackendTest.test_server_bind_never_reverse_resolves_the_bind_host) ... ok
-test_successful_pipelined_requests_still_work (test_backend.BackendTest.test_successful_pipelined_requests_still_work) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.177}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.114}
-ok
-test_unknown_method_with_body_single_json_error_then_close (test_backend.BackendTest.test_unknown_method_with_body_single_json_error_then_close) ... ok
-
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.417}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.185}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.152}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.52}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.152, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.588}
+{"method": "", "path": "", "status": 503, "duration_ms": 0.889, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.266}
+.{"method": "", "path": "", "status": 503, "duration_ms": 50.225, "event": "connection_limit"}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.561}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.212}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.696}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.14}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.131}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.157}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.119}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.145}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.123}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.172}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.174}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.339}
+.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.357}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.242}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.244}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.202}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.228}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.246}
+{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.265}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.157}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.333}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.136}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.137}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.131}
+.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.251}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.236}
+.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.241}
+..{"method": "", "path": "", "status": 505, "duration_ms": 0.381}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.542}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.177}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.227}
+.{"method": "", "path": "", "status": 400, "duration_ms": 0.289}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.2}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.163}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.204}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.245}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.279}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.169}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.137}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.188}
+...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.22}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.401}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.345}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.151}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.159}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.129}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.291}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.333}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.124}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.15}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.131}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.149}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.135}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.232, "event": "connection_limit"}
+.{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.199}
+...{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.257}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.083}
+.{"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.233}
+.
 ----------------------------------------------------------------------
-Ran 31 tests in 3.431s
+Ran 34 tests in 5.116s
 
 OK
+

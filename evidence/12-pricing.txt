@@ -1,6 +1,6 @@
-# Evidence 12: pricing arithmetic from live shared parameters
+# Evidence 12: pricing arithmetic and settlement distribution from live parameters
 
-Formula from the registration guide: cost per relay in upokt equals compute_units_per_relay times compute_units_to_tokens_multiplier divided by compute_unit_cost_granularity. Multipliers are the live values queried in evidence 03 and 08: Beta 40000, Mainnet 200000, granularity 1000000 on both. At 500 compute units a relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times more in token terms, because the multiplier differs. The command below is executable exactly as recorded.
+Formula from the registration guide: cost per relay in upokt equals compute_units_per_relay times compute_units_to_tokens_multiplier divided by compute_unit_cost_granularity. Multipliers are the live values queried in evidence 03 and 08: Beta 40000, Mainnet 200000, granularity 1000000 on both. At 500 compute units a relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times more in token terms, because the multiplier differs. Settlement splits each settled claim under mint_equals_burn_claim_distribution in the tokenomics parameters queried below. Query both again before pricing, because governance can change them.
 
 ## Cost per relay by compute units
 
@@ -24,3 +24,30 @@ main 5000 compute units -> 1000 upokt = 0.001 POKT per relay
 main 50000 compute units -> 10000 upokt = 0.01 POKT per relay
 Raw stderr:
 (empty)
+
+## Beta tokenomics parameters, settlement distribution
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query tokenomics params --network=beta --node tcp://127.0.0.1:26657 -o json
+Exit status: 0
+Raw stdout:
+{"params":{"dao_reward_address":"pokt10d07y265gmmuvt4z0w9aw880jnsr700j8yv32t","mint_allocation_percentages":{"dao":0.1,"proposer":0,"supplier":0.8,"source_owner":0.1,"application":0},"global_inflation_per_claim":0.000001,"mint_equals_burn_claim_distribution":{"dao":0.045,"proposer":0.14,"supplier":0.79,"source_owner":0.025,"application":0},"mint_ratio":0.975,"overservicing_bonus_multiplier":"3"}}
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+
+## Mainnet tokenomics parameters, settlement distribution, read only
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query tokenomics params --network=main -o json
+Exit status: 0
+Raw stdout:
+{"params":{"dao_reward_address":"pokt1dr5jtqaaz4wk8wevl33e7vkxsjlphljnjhyq2l","mint_allocation_percentages":{"dao":0.1,"proposer":0,"supplier":0.8,"source_owner":0.1,"application":0},"global_inflation_per_claim":0.000001,"mint_equals_burn_claim_distribution":{"dao":0.045,"proposer":0.14,"supplier":0.79,"source_owner":0.025,"application":0},"mint_ratio":0.975,"overservicing_bonus_multiplier":"2"}}
+Raw stderr:
+(empty)
+Note: Read-only query.
+

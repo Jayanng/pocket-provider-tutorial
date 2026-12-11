@@ -1,83 +1,112 @@
-# Evidence 11: clean reproduction from a fresh copy
+# Evidence 11: clean reproduction from a fresh clone
 
-The repo working tree was copied to /tmp/pocket-provider-clean-repro without .git, build output, caches, or any supplier-keys.yaml. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 1c9c3460c13d8221534cb93f86aa53a5e914db52, the final code commit for this audit round. The clone status was clean before the runs. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override. The evidence commit that adds this file sits on top of the recorded code commit and changes no code.
 
-## Backend tests in a fresh copy
+## Clone state
 
 Date: 2026-12-11
-Working directory: /tmp/pocket-provider-clean-repro
+Working directory: /tmp/pocket-provider-clean-clone
+Environment: inherited, no overrides
+Argv: git rev-parse HEAD
+Exit status: 0
+Raw stdout:
+1c9c3460c13d8221534cb93f86aa53a5e914db52
+Raw stderr:
+(empty)
+
+Argv: git status --porcelain
+Exit status: 0
+Raw stdout:
+(empty: clean tree)
+Raw stderr:
+(empty)
+
+## Backend tests in a fresh clone
+
+Date: 2026-12-11
+Working directory: /tmp/pocket-provider-clean-clone
 Environment: inherited, no overrides
 Argv: /usr/bin/python3 -m unittest discover -s tests
 Exit status: 0
 Raw stdout:
 (empty)
 Raw stderr:
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.789}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.383}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.322}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.182}
-.{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.362}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.287}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.301}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.292}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.711}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.14}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.166}
-{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.151}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.184}
-{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.17}
-{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.175}
-{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.154}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.426}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.414}
-.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.329}
-{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.263}
-{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.139}
-{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.289}
-{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.236}
-{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.256}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.185}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.472}
-.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.15}
-{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.158}
-{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.169}
-.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.138}
-.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.191}
-.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.137}
-...{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.257}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.448}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.193}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.26}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.19}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.167}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.171}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.161}
-...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.196}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.314}
-{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.419}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.162}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.36}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.407}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.317}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.333}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.162}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.33}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.293}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.264}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.308}
-.{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.54}
-..{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.176}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.086}
-..
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.446}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.421}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.375}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.278}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.194, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.357}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.334}
+.{"method": "", "path": "", "status": 503, "duration_ms": 50.206, "event": "connection_limit"}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.443}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.163}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 2.107}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.159}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.158}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.177}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.148}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.188}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.343}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.136}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.33}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.433}
+.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.123}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.288}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.133}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.273}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.127}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.119}
+.{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.408}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.21}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.315}
+.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.131}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.152}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.136}
+.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.111}
+..{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.451}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.344}
+..{"method": "", "path": "", "status": 505, "duration_ms": 0.608}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.267}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.354}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.34}
+.{"method": "", "path": "", "status": 400, "duration_ms": 0.151}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.166}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.163}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.155}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.168}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.153}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.116}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.127}
+...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.202}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.305}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.297}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.13}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.131}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.244}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.24}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.143}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.117}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.138}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.226}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.206}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.124}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.135, "event": "connection_limit"}
+..{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.654}
+..{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.215}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.101}
+.{"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.309}
+.
 ----------------------------------------------------------------------
-Ran 31 tests in 3.394s
+Ran 34 tests in 5.011s
 
 OK
 
-## Script tests in a fresh copy
+## Script tests in a fresh clone
 
 Date: 2026-12-11
-Working directory: /tmp/pocket-provider-clean-repro
+Working directory: /tmp/pocket-provider-clean-clone
 Environment: inherited, no overrides
 Argv: bash tests/test_scripts.sh
 Exit status: 0
@@ -211,14 +240,177 @@ ok: check-api-name top-malformed exits 2
 ok: check-api-name top-malformed never reports free
 ok: check-api-name bad-total exits 2
 ok: check-api-name bad-total never reports free
+ok: show-service unimplemented-phrase refused
+ok: show-service unimplemented-phrase broadcast nothing
+ok: show-service unimplemented-phrase does not announce a free ID
+ok: show-service notfound-other-id refused
+ok: show-service notfound-other-id broadcast nothing
+ok: show-service notfound-other-id does not announce a free ID
+ok: show-service notfound-account refused
+ok: show-service notfound-account broadcast nothing
+ok: show-service notfound-account does not announce a free ID
+ok: show-service cache-warning-unavailable refused
+ok: show-service cache-warning-unavailable broadcast nothing
+ok: show-service cache-warning-unavailable does not announce a free ID
+ok: DRY_RUN='true' refused
+ok: DRY_RUN='true' refused before pocketd
+ok: DRY_RUN='yes' refused
+ok: DRY_RUN='yes' refused before pocketd
+ok: DRY_RUN='01' refused
+ok: DRY_RUN='01' refused before pocketd
+ok: DRY_RUN='TRUE' refused
+ok: DRY_RUN='TRUE' refused before pocketd
+ok: DRY_RUN='1 ' refused
+ok: DRY_RUN='1 ' refused before pocketd
+ok: DRY_RUN='' refused
+ok: DRY_RUN='' refused before pocketd
+ok: ALLOW_UPDATE='true' refused
+ok: ALLOW_UPDATE='true' refused before pocketd
+ok: ALLOW_UPDATE='yes' refused
+ok: ALLOW_UPDATE='yes' refused before pocketd
+ok: ALLOW_UPDATE='01' refused
+ok: ALLOW_UPDATE='01' refused before pocketd
+ok: ALLOW_UPDATE='TRUE' refused
+ok: ALLOW_UPDATE='TRUE' refused before pocketd
+ok: ALLOW_UPDATE='1 ' refused
+ok: ALLOW_UPDATE='1 ' refused before pocketd
+ok: ALLOW_UPDATE='' refused
+ok: ALLOW_UPDATE='' refused before pocketd
+ok: CONFIRM_MAINNET='true' refused
+ok: CONFIRM_MAINNET='true' refused before pocketd
+ok: CONFIRM_MAINNET='yes' refused
+ok: CONFIRM_MAINNET='yes' refused before pocketd
+ok: CONFIRM_MAINNET='01' refused
+ok: CONFIRM_MAINNET='01' refused before pocketd
+ok: CONFIRM_MAINNET='TRUE' refused
+ok: CONFIRM_MAINNET='TRUE' refused before pocketd
+ok: CONFIRM_MAINNET='1 ' refused
+ok: CONFIRM_MAINNET='1 ' refused before pocketd
+ok: CONFIRM_MAINNET='' refused
+ok: CONFIRM_MAINNET='' refused before pocketd
+ok: ALLOW_LARGE_CARD='true' refused
+ok: ALLOW_LARGE_CARD='true' refused before pocketd
+ok: ALLOW_LARGE_CARD='yes' refused
+ok: ALLOW_LARGE_CARD='yes' refused before pocketd
+ok: ALLOW_LARGE_CARD='01' refused
+ok: ALLOW_LARGE_CARD='01' refused before pocketd
+ok: ALLOW_LARGE_CARD='TRUE' refused
+ok: ALLOW_LARGE_CARD='TRUE' refused before pocketd
+ok: ALLOW_LARGE_CARD='1 ' refused
+ok: ALLOW_LARGE_CARD='1 ' refused before pocketd
+ok: ALLOW_LARGE_CARD='' refused
+ok: ALLOW_LARGE_CARD='' refused before pocketd
+ok: extra CLI argument refused
+ok: extra CLI argument refused before pocketd
+ok: DRY_RUN=0 broadcasts normally
+ok: KEYRING_BACKEND=TEST refused
+ok: KEYRING_BACKEND=TEST refused before pocketd
+ok: KEYRING_BACKEND=Os refused
+ok: KEYRING_BACKEND=Os refused before pocketd
+ok: KEYRING_BACKEND=bogus refused
+ok: KEYRING_BACKEND=bogus refused before pocketd
+ok: KEYRING_BACKEND=--yes refused
+ok: KEYRING_BACKEND=--yes refused before pocketd
+ok: GAS_PRICES=0upokt refused
+ok: GAS_PRICES=0upokt refused before pocketd
+ok: GAS_PRICES=5upokt refused
+ok: GAS_PRICES=5upokt refused before pocketd
+ok: GAS_PRICES=100upokt refused
+ok: GAS_PRICES=100upokt refused before pocketd
+ok: GAS_PRICES=1.5 refused
+ok: GAS_PRICES=1.5 refused before pocketd
+ok: GAS_PRICES=1pokt refused
+ok: GAS_PRICES=1pokt refused before pocketd
+ok: GAS_PRICES=-1upokt refused
+ok: GAS_PRICES=-1upokt refused before pocketd
+ok: GAS_PRICES=1 upokt refused
+ok: GAS_PRICES=1 upokt refused before pocketd
+ok: GAS_PRICES=upokt refused
+ok: GAS_PRICES=upokt refused before pocketd
+ok: GAS_PRICES=4upokt accepted
+ok: POCKETD_HOME=--yes refused
+ok: POCKETD_HOME=--yes refused before pocketd
+ok: POCKETD_NODE=--yes refused
+ok: POCKETD_NODE=--yes refused before pocketd
+ok: CARD_FILE=--yes refused
+ok: CARD_FILE=--yes refused before pocketd
+ok: overlong KEY refused
+ok: overlong API_NAME refused
+ok: placeholder SERVICE_ID refused
+ok: placeholder SERVICE_ID refused before pocketd
+ok: set-but-empty POCKETD_HOME refused
+ok: card gate placeholder refused
+ok: card gate placeholder broadcast nothing
+ok: card gate reserved-docs refused
+ok: card gate reserved-docs broadcast nothing
+ok: card gate localhost-spec refused
+ok: card gate localhost-spec broadcast nothing
+ok: card gate loopback-operator refused
+ok: card gate loopback-operator broadcast nothing
+ok: card gate two-identity refused
+ok: card gate two-identity broadcast nothing
+ok: card gate identity-method refused
+ok: card gate identity-method broadcast nothing
+ok: card gate identity-path refused
+ok: card gate identity-path broadcast nothing
+ok: card gate specs-api refused
+ok: card gate specs-api broadcast nothing
+ok: card gate future-updated refused
+ok: card gate future-updated broadcast nothing
+ok: card gate bad-updated refused
+ok: card gate bad-updated broadcast nothing
+ok: card gate large refused
+ok: card gate large broadcast nothing
+ok: large card with explicit override registers
+ok: make-card refuses https://foo.localhost/docs
+ok: make-card refuses https://foo.local/docs
+ok: make-card refuses https://foo.invalid/docs
+ok: make-card refuses https://foo.example/docs
+ok: make-card refuses https://foo.test/docs
+ok: make-card refuses https://foo.onion/docs
+ok: make-card refuses https://foo.internal/docs
+ok: make-card refuses https://example.com/docs
+ok: make-card refuses https://example.org/docs
+ok: make-card refuses https://example.net/docs
+ok: make-card refuses https://sub.example.org/docs
+ok: make-card refuses a future updated date
+ok: make-card refuses unexpected overwrite
+ok: make-card force write over symlink succeeds
+ok: make-card never followed the output symlink
+ok: make-card invalid output path is a clean error
+ok: make-card invalid output shows no traceback
+ok: duplicate upokt balance refused
+ok: duplicate upokt broadcast nothing
+ok: paginated balance followed to the upokt page
+ok: balance pagination followed next_key
+ok: malformed balance next_key refused
+ok: owner update without CONFIRM_UPDATE refused
+ok: unconfirmed update broadcast nothing
+ok: update comparison prints existing and new
+ok: mainnet owner update succeeds with update wording
+ok: broadcast malformed exits nonzero
+ok: broadcast malformed warns against blind retry
+ok: broadcast no-txhash exits nonzero
+ok: broadcast no-txhash warns against blind retry
+ok: broadcast fail exits nonzero
+ok: broadcast fail warns against blind retry
+ok: malformed query-tx output retried to commitment
+ok: dry run with planted unsigned-tx symlink refused
+ok: dry run never followed the unsigned-tx symlink
+ok: verify PYTHONOPTIMIZE mismatched owner fails
+ok: verify PYTHONOPTIMIZE mismatched compute units fails
+ok: verify clean backend environment passes
+ok: verify clean environment reached PASS
+ok: check-api-name page-count-total run succeeds
+ok: check-api-name passes --page-count-total
 PASS: all script tests passed
 Raw stderr:
 (empty)
 
-## Live verification from a fresh copy
+## Live Beta verification in a fresh clone
 
 Date: 2026-12-11
-Working directory: /tmp/pocket-provider-clean-repro
+Working directory: /tmp/pocket-provider-clean-clone
 Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
 Argv: ./examples/verify.sh
 Exit status: 0
@@ -246,3 +438,4 @@ sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
 PASS: backend, identity, health, fingerprint, and on-chain record verified
 Raw stderr:
 (empty)
+
