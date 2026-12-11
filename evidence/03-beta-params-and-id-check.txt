@@ -1,0 +1,18 @@
+$ pocketd version
+0.1.37
+$ pocketd query service params --network=beta -o json
+{
+  "params": {
+    "add_service_fee": {
+      "denom": "upokt",
+      "amount": "1000000000"
+    },
+    "target_num_relays": "100000"
+  }
+}
+# add_service_fee 1000000000 upokt = 1,000 POKT (1 POKT = 1,000,000 upokt), read live on Beta
+$ curl -s https://sauron-rpc.beta.infra.pocket.network/status  # abridged
+latest_block_height: 896438
+network: pocket-lego-testnet
+$ pocketd query service show-service text-fingerprint-v1 --network=beta -o json   # before registration
+rpc error: code = NotFound desc = service ID not found: "text-fingerprint-v1"

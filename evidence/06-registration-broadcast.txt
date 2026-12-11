@@ -1,0 +1,7 @@
+$ pocketd tx service add-service text-fingerprint-v1 "Text Fingerprint" 500 --card-file examples/card.json --from provider --keyring-backend test --network=beta --node=http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
+{"height":"0","txhash":"0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F","codespace":"","code":0,"data":"","raw_log":"","logs":[],"info":"","gas_wanted":"0","gas_used":"0","tx":null,"timestamp":"","events":[]}
+gas estimate: 154294
+# code 0 in sync broadcast mode means the mempool accepted the transaction.
+# The committed result is proven by query tx in evidence 07.
+# --node points at a local RPC forwarder used only in the author's sandbox;
+# omit it on a normal machine, --network=beta selects the public Beta RPC.

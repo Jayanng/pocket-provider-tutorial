@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.pocket/
+keyring-test/
+secrets.txt
+*.mnemonic

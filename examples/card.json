@@ -1,0 +1,41 @@
+{
+    "access": "public",
+    "apis": [
+        "text-fingerprint-api"
+    ],
+    "description": "Deterministic SHA-256 text fingerprints with byte, character, word and line counts. Any caller can verify an answer independently with sha256sum.",
+    "results": "deterministic",
+    "rpc_types": [
+        {
+            "backend_hint": "text-fingerprint HTTP server; mount at /",
+            "intent": "expected",
+            "notes": "GET /v1/health, POST /v1/fingerprint with JSON {\"text\": \"...\"}. Every response is a JSON object.",
+            "type": "REST"
+        }
+    ],
+    "schema": "pocket-service-card/v1",
+    "serving": {
+        "backend": "Python standard library HTTP server, examples/backend.py in the tutorial repo.",
+        "healthcheck": [
+            {
+                "expect": {
+                    "json_path": "$.status",
+                    "matches": "^ok$"
+                },
+                "notes": "Readiness probe.",
+                "request": {
+                    "method": "GET",
+                    "path": "/v1/health"
+                },
+                "rpc_type": "REST"
+            }
+        ],
+        "implementations": [
+            "text-fingerprint >= 0.1.0"
+        ],
+        "min_disk_gb": 1,
+        "min_ram_gb": 1,
+        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"]."
+    },
+    "updated": "2026-12-11"
+}

@@ -1,0 +1,14 @@
+== health ==
+{"status": "ok", "service": "text-fingerprint-v1"}
+== fingerprint ==
+{"sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356", "bytes": 14, "characters": 14, "words": 2, "lines": 1}
+== independent cross-check with sha256sum ==
+bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356
+MATCH: backend hash equals sha256sum
+== service live on Beta ==
+{'id': 'text-fingerprint-v1', 'name': 'Text Fingerprint', 'compute_units_per_relay': '500', 'owner_address': 'pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2'}
+
+$ ./examples/register.sh main   # guard test, nothing broadcast
+Refusing: Mainnet registration costs 1,000 real POKT plus gas.
+Re-run with CONFIRM_MAINNET=1 only when you mean it.
+exit:1

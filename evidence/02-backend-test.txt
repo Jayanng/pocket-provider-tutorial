@@ -1,0 +1,9 @@
+$ curl -s localhost:18080/v1/health
+{"status": "ok", "service": "text-fingerprint-v1"}
+$ curl -s -X POST localhost:18080/v1/fingerprint -H "Content-Type: application/json" -d "{\"text\": \"Pocket Network\"}"
+{"sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356", "bytes": 14, "characters": 14, "words": 2, "lines": 1}
+$ printf "Pocket Network" | sha256sum   # independent cross-check
+bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356  -
+$ curl -s -X POST localhost:18080/v1/fingerprint -H "Content-Type: application/json" -d "{\"text\": 42}"
+{"error": "expected JSON with a text string: text must be a string"}
+HTTP 400

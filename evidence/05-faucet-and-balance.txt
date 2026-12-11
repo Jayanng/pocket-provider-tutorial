@@ -1,0 +1,20 @@
+$ pocketd keys show provider -a --keyring-backend test --home ~/.pocket-provider-beta
+pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2
+$ curl -s https://faucet.beta.pocket.network/config.json
+{"sample":{"beta-mact":"pokt1fpxstscnqtzc9tq0u0nlvg69hqt6zhaxyka2mj","beta-pokt":"pokt1fpxstscnqtzc9tq0u0nlvg69hqt6zhaxyka2mj"},"blockchains":["beta-mact","beta-pokt"],"chains":[{"id":"beta-mact","label":"Beta","chainId":"pocket-lego-testnet","chainType":"BETA","tokenName":"MACT","txAmount":1,"limitAddress":1,"limitHours":24,"oneTimeOnly":true,"isBeta":true},{"id":"beta-pokt","label":"Beta","chainId":"pocket-lego-testnet","chainType":"BETA","tokenName":"POKT","txAmount":100000,"limitAddress":2,"limitHours":24,"oneTimeOnly":false,"isBeta":true}]}
+# web faucet API, the same call its page makes; the pocketd CLI faucet is intentionally unsupported
+$ curl -s https://faucet.beta.pocket.network/send/beta-pokt/<address>
+{"result":{"code":0,"height":896438,"txhash":"3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28"}}
+HTTP 200
+$ pocketd query bank balances <address> --network=beta -o json
+{
+  "balances": [
+    {
+      "denom": "upokt",
+      "amount": "100000000000"
+    }
+  ],
+  "pagination": {
+    "total": "1"
+  }
+}

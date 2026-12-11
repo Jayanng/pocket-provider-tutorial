@@ -1,0 +1,9 @@
+$ curl -sL -o pocket_linux_amd64.tar.gz https://github.com/pokt-network/poktroll/releases/download/v0.1.37/pocket_linux_amd64.tar.gz
+$ curl -sL -o release_checksum https://github.com/pokt-network/poktroll/releases/download/v0.1.37/release_checksum
+$ grep pocket_linux_amd64.tar.gz release_checksum
+e0c5d10bbfcc8cff23736a1b02b7e4066e4681f2b1d1a9596345fd8cedaa21be  pocket_linux_amd64.tar.gz
+$ echo 'e0c5d10bbfcc8cff23736a1b02b7e4066e4681f2b1d1a9596345fd8cedaa21be  pocket_linux_amd64.tar.gz' | sha256sum -c -
+pocket_linux_amd64.tar.gz: OK
+$ tar -xzf pocket_linux_amd64.tar.gz
+$ ./pocketd version
+0.1.37
