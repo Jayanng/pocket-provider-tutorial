@@ -74,8 +74,19 @@ sha256_of() {
 
 WORK_DIR="$(mktemp -d)"
 BACKEND_LOG="$WORK_DIR/backend.log"
+print_backend_log() {
+  echo "--- backend log begin ---" >&2
+  if [ -s "$BACKEND_LOG" ]; then
+    cat "$BACKEND_LOG" >&2
+  else
+    echo "(backend log is empty: the backend printed nothing" >&2
+    echo "before the failure, so it never reached its listening" >&2
+    echo "message or it died before printing anything)" >&2
+  fi
+  echo "--- backend log end ---" >&2
+}
 SERVICE_ID="$SERVICE_ID" HOST=127.0.0.1 PORT="$PORT" \
-  python3 examples/backend.py >"$BACKEND_LOG" 2>&1 &
+  python3 -u examples/backend.py >"$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 cleanup() {
   kill "$BACKEND_PID" 2>/dev/null || true
@@ -88,27 +99,45 @@ trap cleanup EXIT
 # service ID, so answering on the port is not enough: another server, or a
 # backend started with the wrong SERVICE_ID, fails here.
 ACTUAL_PORT=""
+IDENTITY_JSON=""
+LAST_CURL_ERROR=""
 ATTEMPT=0
-while [ "$ATTEMPT" -lt 50 ]; do
+while [ "$ATTEMPT" -lt 150 ]; do
   ATTEMPT=$((ATTEMPT + 1))
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
     echo "FAIL: backend exited during startup" >&2
-    cat "$BACKEND_LOG" >&2
+    echo "backend pid: $BACKEND_PID" >&2
+    print_backend_log
     exit 1
   fi
   ACTUAL_PORT="$(sed -n 's/.*backend listening on 127.0.0.1:\([0-9][0-9]*\).*/\1/p' \
     "$BACKEND_LOG" | head -1)"
   if [ -n "$ACTUAL_PORT" ]; then
-    if IDENTITY_JSON="$(curl -fsS --max-time 2 \
-        "http://127.0.0.1:$ACTUAL_PORT/v1/version" 2>/dev/null)"; then
+    if IDENTITY_JSON="$(curl -fsS --noproxy '*' --max-time 2 \
+        "http://127.0.0.1:$ACTUAL_PORT/v1/version" \
+        2>"$WORK_DIR/curl.err")"; then
       break
     fi
+    IDENTITY_JSON=""
+    LAST_CURL_ERROR="$(cat "$WORK_DIR/curl.err")"
   fi
   sleep 0.2
 done
-if [ -z "${IDENTITY_JSON:-}" ]; then
-  echo "FAIL: backend did not become ready within 10 seconds" >&2
-  cat "$BACKEND_LOG" >&2
+if [ -z "$IDENTITY_JSON" ]; then
+  echo "FAIL: backend did not become ready within 30 seconds" >&2
+  echo "backend pid: $BACKEND_PID" >&2
+  echo "reported port: ${ACTUAL_PORT:-none}" >&2
+  if kill -0 "$BACKEND_PID" 2>/dev/null; then
+    echo "backend process is still running" >&2
+  else
+    echo "backend process is not running" >&2
+  fi
+  if [ -n "$LAST_CURL_ERROR" ]; then
+    echo "last readiness curl error: $LAST_CURL_ERROR" >&2
+  else
+    echo "readiness curl never ran: no listening port was reported" >&2
+  fi
+  print_backend_log
   exit 1
 fi
 echo "== identity =="
@@ -122,7 +151,7 @@ print("identity ok:", payload["service"], payload["version"])
 ' "$SERVICE_ID"
 
 echo "== health =="
-HEALTH_JSON="$(curl -fsS --max-time 5 "http://127.0.0.1:$ACTUAL_PORT/v1/health")"
+HEALTH_JSON="$(curl -fsS --noproxy '*' --max-time 5 "http://127.0.0.1:$ACTUAL_PORT/v1/health")"
 printf '%s\n' "$HEALTH_JSON"
 printf '%s' "$HEALTH_JSON" | python3 -c '
 import json, sys
@@ -134,7 +163,7 @@ print("health ok: readiness and fingerprint self-test passed")
 ' "$SERVICE_ID"
 
 echo "== fingerprint =="
-ANSWER_JSON="$(curl -fsS --max-time 5 -X POST \
+ANSWER_JSON="$(curl -fsS --noproxy '*' --max-time 5 -X POST \
   "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
   -H 'Content-Type: application/json' \
   -d '{"text": "Pocket Network"}')"
@@ -165,7 +194,7 @@ fi
 echo "MATCH: backend hash equals the independent SHA-256"
 
 echo "== bad input refused =="
-BAD_STATUS="$(curl -sS --max-time 5 -o "$WORK_DIR/bad.json" -w '%{http_code}' \
+BAD_STATUS="$(curl -sS --noproxy '*' --max-time 5 -o "$WORK_DIR/bad.json" -w '%{http_code}' \
   -X POST "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
   -H 'Content-Type: application/json' -d '{"text": 42}')"
 cat "$WORK_DIR/bad.json"; echo

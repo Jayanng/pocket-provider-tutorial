@@ -122,6 +122,30 @@ class BackendTest(unittest.TestCase):
         self.assertIsInstance(payload, dict, data)
         return payload
 
+    def test_server_bind_never_reverse_resolves_the_bind_host(self):
+        # Regression test for the macOS CI failure: HTTPServer.server_bind
+        # calls socket.getfqdn on the bind host, and that reverse lookup
+        # can block past a readiness timeout on macOS. Startup must not
+        # resolve anything.
+        original = socket.getfqdn
+
+        def forbidden(host=""):
+            raise AssertionError(f"getfqdn called during bind for {host!r}")
+
+        socket.getfqdn = forbidden
+        try:
+            server = backend.FingerprintHTTPServer(
+                ("127.0.0.1", 0), backend.Handler
+            )
+        finally:
+            socket.getfqdn = original
+        try:
+            self.assertEqual(server.server_name, "127.0.0.1")
+            self.assertEqual(server.server_port, server.server_address[1])
+            self.assertGreater(server.server_port, 0)
+        finally:
+            server.server_close()
+
     def test_identity_probe_pins_service_id(self):
         status, _, payload = self.json_request("GET", "/v1/version")
         self.assertEqual(status, 200)

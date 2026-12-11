@@ -75,6 +75,7 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import urlsplit
 
 VERSION = "0.2.0"
@@ -183,6 +184,19 @@ class FingerprintHTTPServer(ThreadingHTTPServer):
         self.rate_windows = {}
         # Zero makes the first rate check sweep any stale identities.
         self._rate_last_sweep = 0.0
+
+    def server_bind(self):
+        # HTTPServer.server_bind calls socket.getfqdn on the bind host.
+        # That reverse DNS lookup can block for longer than a readiness
+        # timeout on macOS, where resolving 127.0.0.1 may wait on the
+        # system resolver, so the process binds but never reaches the
+        # listening message or serve_forever in time. The server name is
+        # only a label here, so keep the literal bind host and never
+        # resolve it.
+        TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
     def process_request(self, request, client_address):
         # Take a connection slot before any thread exists. Without this a

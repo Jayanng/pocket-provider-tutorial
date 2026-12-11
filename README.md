@@ -226,14 +226,15 @@ Content-Type refusal, malformed request lines and invalid HTTP versions
 returning one well-formed JSON error, early errors closing the connection
 so pipelined bytes cannot desynchronise it, GET bodies refused, every
 method returning JSON, bounded connection acceptance, rate-limit identity
-expiry, probe exemption from the rate limit, and clean configuration
-errors for invalid limits:
+expiry, probe exemption from the rate limit, startup that never
+reverse-resolves the bind host so macOS readiness cannot stall on DNS, and
+clean configuration errors for invalid limits:
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Expected result: 30 tests, OK. Evidence 02 records the run, the probes
+Expected result: 31 tests, OK. Evidence 02 records the run, the probes
 above, and a declared oversize body refused with HTTP 413 before the body
 is read.
 
