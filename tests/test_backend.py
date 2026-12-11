@@ -210,6 +210,34 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(status, 400, raw)
             self.assertIn("error", json.loads(body))
 
+    def test_duplicate_json_keys_and_nonstandard_constants_refused(self):
+        # Duplicate keys at any level and the non-standard constants
+        # NaN, Infinity, and -Infinity are refused, even in an extra
+        # property the backend would otherwise ignore and even when
+        # the last duplicate value would have been a valid text.
+        cases = (
+            b'{"text": "first", "text": "second"}',
+            b'{"text": "second", "text": "first"}',
+            b'{"text": "x", "extra": {"a": 1, "a": 2}}',
+            b'{"text": "x", "extra": [{"a": 1, "a": 2}]}',
+            b'{"text": "x", "extra": NaN}',
+            b'{"text": "x", "extra": Infinity}',
+            b'{"text": "x", "extra": -Infinity}',
+            b'{"text": NaN}',
+            b'{"text": Infinity}',
+            b'{"text": -Infinity}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                status, _, body = self.request(
+                    "POST",
+                    "/v1/fingerprint",
+                    body=raw,
+                    headers={"Content-Type": "application/json"},
+                )
+                self.assertEqual(status, 400, raw)
+                self.assertIn("error", json.loads(body))
+
     def test_deeply_nested_json_is_json_400(self):
         raw = b'{"text": ' + b"[" * 5000 + b"]" * 5000 + b"}"
         status, _, body = self.request(
@@ -287,6 +315,22 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(status, 405)
         self.assertEqual(body, b"")
         self.assertGreater(int(dict(headers)["Content-Length"]), 0)
+
+    def test_response_headers_match_openapi_declaration(self):
+        # Server and Date ride on every handler response. Connection
+        # is absent on a kept-alive success and close on every error.
+        status, headers, _ = self.request("GET", "/v1/health")
+        self.assertEqual(status, 200)
+        header_map = dict(headers)
+        self.assertEqual(header_map["Server"].strip(), "TextFingerprint")
+        self.assertIn("Date", header_map)
+        self.assertNotIn("Connection", header_map)
+        status, headers, _ = self.request("GET", "/nope")
+        self.assertEqual(status, 404)
+        header_map = dict(headers)
+        self.assertEqual(header_map["Server"].strip(), "TextFingerprint")
+        self.assertIn("Date", header_map)
+        self.assertEqual(header_map["Connection"], "close")
 
     def test_malformed_request_line_single_json_error_then_close(self):
         pipelined = (
@@ -492,7 +536,25 @@ class BackendTest(unittest.TestCase):
                 client.close()
                 server.connection_slots.release()
             self.assert_single_json_response(data, True, 503)
-            self.assertEqual(threading.active_count(), threads_before)
+            # The connection-limit response carries no Server or Date
+            # header, unlike every response the handler itself sends.
+            head = data.split(b"\r\n\r\n", 1)[0].lower()
+            self.assertNotIn(b"\r\nserver:", head, data)
+            self.assertNotIn(b"\r\ndate:", head, data)
+            # Poll bounded instead of demanding exact equality at one
+            # instant: handler threads from earlier tests may still be
+            # finishing, which is not a thread spawned by the refusal.
+            deadline = time.monotonic() + 15
+            while threading.active_count() > threads_before:
+                self.assertLess(
+                    time.monotonic(),
+                    deadline,
+                    "thread count stayed above its pre-refusal value "
+                    "for 15 seconds; the refusal may have spawned a "
+                    "thread",
+                )
+                time.sleep(0.01)
+            self.assertLessEqual(threading.active_count(), threads_before)
         finally:
             server.server_close()
 
@@ -638,12 +700,45 @@ class BackendTest(unittest.TestCase):
                 default_description = responses["default"]["description"]
                 for code in ("400", "405", "414", "431", "501", "505"):
                     self.assertIn(code, default_description, (path, name))
-                for response in responses.values():
+                for code, response in responses.items():
                     headers = response.get("headers", {})
                     self.assertIn("Cache-Control", headers, (path, name))
                     self.assertIn(
                         "X-Content-Type-Options", headers, (path, name)
                     )
+                    # Server, Date, and Connection are declared where
+                    # sent, with their conditions stated.
+                    for header in ("Server", "Date", "Connection"):
+                        self.assertIn(
+                            header, headers, (path, name, code)
+                        )
+                    self.assertEqual(
+                        headers["Server"]["schema"]["enum"],
+                        ["TextFingerprint"],
+                        (path, name, code),
+                    )
+                    self.assertEqual(
+                        headers["Connection"]["schema"]["enum"],
+                        ["close"],
+                        (path, name, code),
+                    )
+                    if code == "200":
+                        self.assertIn(
+                            "absent when the connection is kept alive",
+                            headers["Connection"]["description"],
+                            (path, name, code),
+                        )
+                    if code == "503":
+                        self.assertIn(
+                            "accepted-connection-limit form",
+                            headers["Server"]["description"],
+                            (path, name, code),
+                        )
+                        self.assertIn(
+                            "accepted-connection-limit form",
+                            headers["Date"]["description"],
+                            (path, name, code),
+                        )
                 self.assertIn(
                     "Allow", responses["default"]["headers"], (path, name)
                 )
@@ -750,11 +845,30 @@ class BackendTest(unittest.TestCase):
             100000000,
         )
         self.assertIn(
-            "Schema exactness scope:", spec["info"]["description"]
+            "Exactness scope:", spec["info"]["description"]
+        )
+        self.assertIn(
+            "response object shapes and the status codes are exact",
+            spec["info"]["description"],
         )
         self.assertIn(
             "version-addressed URL", spec["info"]["description"]
         )
+        # Request-form leniency is documented, not claimed refused,
+        # and 408 and 499 are log statuses only.
+        for phrase in (
+            "query string is ignored",
+            "absolute-form target is routed by its path",
+            "charset, are ignored",
+            "Expect header is ignored",
+            "no 100 response is ever sent",
+            "HTTP/1.0 and HTTP/1.1 requests are accepted",
+            "HTTP/2.0 and above are refused with 505",
+            "408 and 499 are access-log statuses only",
+        ):
+            self.assertIn(phrase, spec["info"]["description"], phrase)
+        self.assertIn("duplicate JSON keys at any level", bad_request)
+        self.assertIn("NaN, Infinity, or -Infinity", bad_request)
 
     def test_reject_drain_is_capped_with_continuous_sender(self):
         server = backend.FingerprintHTTPServer(
@@ -842,6 +956,95 @@ class BackendTest(unittest.TestCase):
                 )
         finally:
             backend.REQUEST_DEADLINE = original
+
+    def deadline_probe(self, payload):
+        # One fresh backend subprocess with a short overall deadline
+        # and a long per-read timeout, so only the deadline can end
+        # the partial request. Returns the bytes the client received
+        # and the parsed access-log records.
+        env = dict(os.environ)
+        env.update(
+            {
+                "SERVICE_ID": "text-fingerprint-test",
+                "HOST": "127.0.0.1",
+                "PORT": "0",
+                "REQUEST_DEADLINE_SECONDS": "0.6",
+                "SOCKET_TIMEOUT_SECONDS": "10",
+            }
+        )
+        process = subprocess.Popen(
+            [sys.executable, str(ROOT / "examples" / "backend.py")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        received = b""
+        try:
+            ready, _, _ = select.select([process.stdout], [], [], 15)
+            self.assertTrue(
+                ready,
+                "backend subprocess printed no listening line "
+                "within 15 seconds",
+            )
+            port = int(process.stdout.readline().rsplit(":", 1)[1])
+            with socket.create_connection(
+                ("127.0.0.1", port), timeout=15
+            ) as sock:
+                sock.sendall(payload)
+                sock.settimeout(15)
+                try:
+                    while True:
+                        chunk = sock.recv(65536)
+                        if not chunk:
+                            break
+                        received += chunk
+                except ConnectionResetError:
+                    pass
+        finally:
+            process.terminate()
+            _, stderr = process.communicate(timeout=30)
+        records = []
+        for raw_line in stderr.splitlines():
+            try:
+                records.append(json.loads(raw_line))
+            except ValueError:
+                continue
+        return received, records
+
+    def test_deadline_miss_logs_one_408_in_each_phase(self):
+        # A partial request line, partial headers, and a partial body
+        # each miss the overall deadline, get no response, and log
+        # exactly one 408 record.
+        cases = (
+            ("partial request line", b"GET /v1/heal", "", ""),
+            (
+                "partial headers",
+                b"GET /v1/health HTTP/1.1\r\nHost: x\r\n",
+                "GET",
+                "/v1/health",
+            ),
+            (
+                "partial body",
+                b"POST /v1/fingerprint HTTP/1.1\r\nHost: x\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 20\r\n\r\n"
+                b'{"text": "x"',
+                "POST",
+                "/v1/fingerprint",
+            ),
+        )
+        for name, payload, method, path in cases:
+            with self.subTest(phase=name):
+                received, records = self.deadline_probe(payload)
+                self.assertEqual(received, b"", name)
+                self.assertEqual(
+                    [record.get("status") for record in records],
+                    [408],
+                    (name, records),
+                )
+                self.assertEqual(records[0].get("method"), method, name)
+                self.assertEqual(records[0].get("path"), path, name)
 
     def test_access_log_covers_parse_errors_and_connection_limit(self):
         env = dict(os.environ)

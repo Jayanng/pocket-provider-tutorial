@@ -1,5 +1,17 @@
-# Copy the shape, never the placeholder. Create supplier-keys.yaml with
-# mode 0600 containing your operator private key, exported from your
-# keyring. supplier-keys.yaml is git-ignored. Never commit a real key.
+# Copy the shape, never the placeholder value. Create
+# supplier-keys.yaml in examples/deploy exactly, mode 0600,
+# containing your operator private key, exported from your keyring.
+# supplier-keys.yaml is git-ignored. Never commit a real key.
+# Before use, run the README Part 8 preparation from the repo root
+# with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
+# RELAY_HOSTNAME set to your current values. Preparation substitutes
+# the service ID, both addresses, and the relay hostname across the
+# deploy files and runs the placeholder check, which must print no
+# placeholders left. Then work from examples/deploy exactly, or
+# examples/deploy-beta for the Beta rehearsal copy.
+# This example file is not content-searched, because its placeholder
+# is meant to stay. The real supplier-keys.yaml, when it exists, is
+# searched and validated by the placeholder check: one or more
+# distinct 64 hex character keys and nothing else.
 keys:
   - "REPLACE_WITH_OPERATOR_PRIVATE_KEY_64_HEX"

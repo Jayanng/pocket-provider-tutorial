@@ -13,13 +13,18 @@
 #
 # Environment:
 #   SERVICE_ID       default: text-fingerprint-v1 (the author's, on Beta)
-#   SERVICE_NAME     default: Text Fingerprint
+#   SERVICE_NAME     default: Text Fingerprint; same rules as
+#                    register.sh: 1 to 169 characters using only
+#                    letters, digits, hyphens, underscores, and spaces,
+#                    never starting with a hyphen or a space or ending
+#                    with a space
 #   EXPECTED_OWNER   required for any service other than the author's
 #   COMPUTE_UNITS    default: 500
 #   NETWORK          default: beta
 #   CARD_FILE        default: examples/card.json for the author's service,
 #                    build/card.json for any other service
-#   PORT             default: 0, the backend picks a free port
+#   PORT             default: 0, the backend picks a free port; no
+#                    leading zeros, as with every other numeric field
 #   POCKETD_BIN      default: pocketd
 #   POCKETD_NODE     optional CometBFT RPC node override
 #   POCKETD_TIMEOUT_SECONDS
@@ -30,9 +35,15 @@
 # is being verified. Checks use explicit comparisons, never Python
 # assert, so PYTHONOPTIMIZE cannot strip them into a false pass.
 # Preflight matches register.sh: extra arguments and set-but-empty
-# environment values are refused before anything runs. Pocketd JSON
-# query output is parsed as one whole document, duplicate keys are
-# refused, and a successful query must write nothing to stderr.
+# environment values are refused before anything runs. Every JSON
+# surface, backend and pocketd alike, is captured to a file, never
+# through shell command substitution, which would strip NUL bytes.
+# Captured bytes must decode as strict UTF-8, carry no NUL byte, and
+# parse as one whole document with duplicate keys refused. A
+# successful pocketd query must write nothing to stderr. Both the
+# local card and the on-chain raw card are strict-parsed before the
+# byte comparison, so identical non-JSON or duplicate-key cards can
+# never pass by matching each other.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -69,7 +80,7 @@ POCKETD_TIMEOUT_SECONDS="${POCKETD_TIMEOUT_SECONDS:-60}"
 AUTHOR_SERVICE_ID="text-fingerprint-v1"
 AUTHOR_OWNER="pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"
 
-for TOOL in dirname python3 curl cmp sed head mktemp sleep cat rm env cut; do
+for TOOL in dirname python3 curl cmp sed head mktemp sleep cat rm env cut tr; do
   if ! command -v "$TOOL" >/dev/null 2>&1; then
     echo "FAIL: required tool $TOOL not found on PATH" >&2
     exit 1
@@ -83,6 +94,26 @@ case "$SERVICE_ID" in
 esac
 if [ "${#SERVICE_ID}" -gt 42 ]; then
   echo "FAIL: SERVICE_ID is longer than 42 characters" >&2
+  exit 1
+fi
+# Same SERVICE_NAME rules as register.sh, checked before anything
+# runs, so a name registration would refuse cannot verify either.
+if [ "${#SERVICE_NAME}" -lt 1 ] || [ "${#SERVICE_NAME}" -gt 169 ]; then
+  echo "FAIL: SERVICE_NAME must be 1 to 169 characters" >&2
+  exit 1
+fi
+SERVICE_NAME_NOSPACE="$(printf '%s' "$SERVICE_NAME" | tr -d ' ')"
+SERVICE_NAME_BAD=0
+case "$SERVICE_NAME" in
+  -*|' '*|*' ') SERVICE_NAME_BAD=1 ;;
+esac
+case "$SERVICE_NAME_NOSPACE" in
+  ''|*[!A-Za-z0-9_-]*) SERVICE_NAME_BAD=1 ;;
+esac
+if [ "$SERVICE_NAME_BAD" = "1" ]; then
+  echo "FAIL: SERVICE_NAME may use only letters, digits, hyphens," >&2
+  echo "underscores, and spaces, and must not start with a hyphen or" >&2
+  echo "a space or end with a space" >&2
   exit 1
 fi
 case "$COMPUTE_UNITS" in
@@ -99,8 +130,9 @@ if [ "${#COMPUTE_UNITS}" -gt 7 ] || [ "$COMPUTE_UNITS" -lt 1 ] \
   exit 1
 fi
 case "$PORT" in
-  ''|*[!0-9]*)
-    echo "FAIL: PORT must be an integer from 0 to 65535" >&2
+  ''|*[!0-9]*|0?*)
+    echo "FAIL: PORT must be an integer from 0 to 65535, with no" >&2
+    echo "leading zeros" >&2
     exit 1
     ;;
 esac
@@ -252,6 +284,67 @@ sha256_of() {
   fi
 }
 
+strict_parse_card() {
+  # strict_parse_card <label> <file>: strict UTF-8, no NUL byte, one
+  # JSON object, duplicate keys refused.
+  python3 -I - "$1" "$2" <<'PYEOF'
+import json
+import sys
+from pathlib import Path
+
+label = sys.argv[1]
+raw = Path(sys.argv[2]).read_bytes()
+if b"\x00" in raw:
+    print(f"FAIL: {label} card contains a NUL byte", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    card = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_object)
+except (UnicodeDecodeError, ValueError) as exc:
+    print(
+        f"FAIL: {label} card is not strict UTF-8 JSON ({exc})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+if not isinstance(card, dict):
+    print(f"FAIL: {label} card is not a JSON object", file=sys.stderr)
+    raise SystemExit(1)
+print(f"{label} card strict-parses as one JSON object")
+PYEOF
+}
+
+print_captured() {
+  # Print a captured response only when it is strict UTF-8 with no
+  # NUL byte. Corrupt bytes are named, never echoed as if trusted.
+  # The strict parser after this still decides pass or fail.
+  python3 -I - "$1" <<'PYEOF'
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw:
+    print("captured output contains a NUL byte", file=sys.stderr)
+else:
+    try:
+        print(raw.decode("utf-8"))
+    except UnicodeDecodeError:
+        print("captured output is not strict UTF-8", file=sys.stderr)
+PYEOF
+}
+
+# Strict-parse the local card before the backend or pocketd runs.
+strict_parse_card "local" "$CARD_FILE"
+
 WORK_DIR="$(mktemp -d)"
 BACKEND_LOG="$WORK_DIR/backend.log"
 print_backend_log() {
@@ -292,7 +385,7 @@ trap cleanup EXIT
 # service ID, so answering on the port is not enough: another server, or a
 # backend started with the wrong SERVICE_ID, fails here.
 ACTUAL_PORT=""
-IDENTITY_JSON=""
+IDENTITY_OK=""
 LAST_CURL_ERROR=""
 while :; do
   READINESS_REMAINING="$(readiness_remaining)"
@@ -314,13 +407,15 @@ while :; do
     READINESS_MAX_TIME="$(python3 -I -c \
       'import sys; print(f"{min(2.0, float(sys.argv[1])):.6f}")' \
       "$READINESS_REMAINING")"
-    if IDENTITY_JSON="$(curl -q -fsS --noproxy '*' \
+    if curl -q -fsS --noproxy '*' \
         --max-time "$READINESS_MAX_TIME" \
+        -o "$WORK_DIR/identity.json" \
         "http://127.0.0.1:$ACTUAL_PORT/v1/version" \
-        2>"$WORK_DIR/curl.err")"; then
+        2>"$WORK_DIR/curl.err"; then
+      IDENTITY_OK=1
       break
     fi
-    IDENTITY_JSON=""
+    IDENTITY_OK=""
     LAST_CURL_ERROR="$(cat "$WORK_DIR/curl.err")"
   fi
   READINESS_REMAINING="$(readiness_remaining)"
@@ -332,7 +427,7 @@ while :; do
   esac
   sleep "$READINESS_SLEEP"
 done
-if [ -z "$IDENTITY_JSON" ]; then
+if [ -z "$IDENTITY_OK" ]; then
   echo "FAIL: backend did not become ready within 30 seconds" >&2
   echo "backend pid: $BACKEND_PID" >&2
   echo "reported port: ${ACTUAL_PORT:-none}" >&2
@@ -350,9 +445,10 @@ if [ -z "$IDENTITY_JSON" ]; then
   exit 1
 fi
 echo "== identity =="
-printf '%s\n' "$IDENTITY_JSON"
-if ! printf '%s' "$IDENTITY_JSON" | python3 -I -c '
+print_captured "$WORK_DIR/identity.json"
+if ! python3 -I -c '
 import json, sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -364,9 +460,15 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[-1]).read_bytes()
+if b"\x00" in raw:
+    print("FAIL: response contains a NUL byte", file=sys.stderr)
+    raise SystemExit(1)
 try:
-    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError as exc:
+    payload = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
     raise SystemExit(1)
 expected = {"service": sys.argv[1], "version": sys.argv[2]}
@@ -375,22 +477,24 @@ if payload != expected:
           file=sys.stderr)
     raise SystemExit(1)
 print("identity ok:", payload["service"], payload["version"])
-' "$SERVICE_ID" "$EXPECTED_VERSION"; then
+' "$SERVICE_ID" "$EXPECTED_VERSION" "$WORK_DIR/identity.json"; then
   print_backend_log
   exit 1
 fi
 
 echo "== health =="
-if ! HEALTH_JSON="$(curl -q -fsS --noproxy '*' --max-time 15 \
+if ! curl -q -fsS --noproxy '*' --max-time 15 \
+    -o "$WORK_DIR/health.json" \
     "http://127.0.0.1:$ACTUAL_PORT/v1/health" \
-    2>"$WORK_DIR/curl.err")"; then
+    2>"$WORK_DIR/curl.err"; then
   echo "FAIL: health curl failed: $(cat "$WORK_DIR/curl.err")" >&2
   print_backend_log
   exit 1
 fi
-printf '%s\n' "$HEALTH_JSON"
-if ! printf '%s' "$HEALTH_JSON" | python3 -I -c '
+print_captured "$WORK_DIR/health.json"
+if ! python3 -I -c '
 import json, sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -402,9 +506,15 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[-1]).read_bytes()
+if b"\x00" in raw:
+    print("FAIL: response contains a NUL byte", file=sys.stderr)
+    raise SystemExit(1)
 try:
-    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError as exc:
+    payload = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
     raise SystemExit(1)
 expected = {
@@ -418,23 +528,25 @@ if payload != expected:
           file=sys.stderr)
     raise SystemExit(1)
 print("health ok: readiness and fingerprint self-test passed")
-' "$SERVICE_ID" "$EXPECTED_VERSION"; then
+' "$SERVICE_ID" "$EXPECTED_VERSION" "$WORK_DIR/health.json"; then
   print_backend_log
   exit 1
 fi
 
 echo "== fingerprint =="
-if ! ANSWER_JSON="$(curl -q -fsS --noproxy '*' --max-time 15 -X POST \
+if ! curl -q -fsS --noproxy '*' --max-time 15 -X POST \
+  -o "$WORK_DIR/answer.json" \
   "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
   -H 'Content-Type: application/json' \
-  -d '{"text": "Pocket Network"}' 2>"$WORK_DIR/curl.err")"; then
+  -d '{"text": "Pocket Network"}' 2>"$WORK_DIR/curl.err"; then
   echo "FAIL: fingerprint curl failed: $(cat "$WORK_DIR/curl.err")" >&2
   print_backend_log
   exit 1
 fi
-printf '%s\n' "$ANSWER_JSON"
-if ! printf '%s' "$ANSWER_JSON" | python3 -I -c '
+print_captured "$WORK_DIR/answer.json"
+if ! python3 -I -c '
 import json, sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -446,9 +558,15 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[-1]).read_bytes()
+if b"\x00" in raw:
+    print("FAIL: response contains a NUL byte", file=sys.stderr)
+    raise SystemExit(1)
 try:
-    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError as exc:
+    payload = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
     raise SystemExit(1)
 expected = {
@@ -463,7 +581,7 @@ if payload != expected:
           file=sys.stderr)
     raise SystemExit(1)
 print("fingerprint fields ok:", payload)
-'; then
+' "$WORK_DIR/answer.json"; then
   print_backend_log
   exit 1
 fi
@@ -490,7 +608,7 @@ if ! BAD_STATUS="$(curl -q -sS --noproxy '*' --max-time 15 \
   print_backend_log
   exit 1
 fi
-cat "$WORK_DIR/bad.json"; echo
+print_captured "$WORK_DIR/bad.json"
 if [ "$BAD_STATUS" != "400" ]; then
   echo "FAIL: bad input returned HTTP $BAD_STATUS, expected 400" >&2
   print_backend_log
@@ -498,6 +616,7 @@ if [ "$BAD_STATUS" != "400" ]; then
 fi
 if ! python3 -I -c '
 import json, sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -509,10 +628,15 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw:
+    print("FAIL: bad input body contains a NUL byte", file=sys.stderr)
+    raise SystemExit(1)
 try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        payload = json.load(handle, object_pairs_hook=strict_object)
-except (OSError, ValueError) as exc:
+    payload = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     print(f"FAIL: bad input body is not strict JSON ({exc})",
           file=sys.stderr)
     raise SystemExit(1)
@@ -529,9 +653,9 @@ fi
 echo "== service live on $NETWORK =="
 set -- --network="$NETWORK"
 if [ -n "${POCKETD_NODE:-}" ]; then set -- "$@" --node="$POCKETD_NODE"; fi
-if ! SERVICE_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+if ! run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service show-service "$SERVICE_ID" \
-  "$@" -o json 2>"$WORK_DIR/pocketd.err")"; then
+  "$@" -o json >"$WORK_DIR/service.json" 2>"$WORK_DIR/pocketd.err"; then
   cat "$WORK_DIR/pocketd.err" >&2
   echo "FAIL: pocketd show-service query failed" >&2
   print_backend_log
@@ -543,8 +667,9 @@ if [ -s "$WORK_DIR/pocketd.err" ]; then
   print_backend_log
   exit 1
 fi
-if ! printf '%s' "$SERVICE_JSON" | python3 -I -c '
+if ! python3 -I -c '
 import json, sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -556,12 +681,19 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[-1]).read_bytes()
+if b"\x00" in raw:
+    print("FAIL: show-service output contains a NUL byte",
+          file=sys.stderr)
+    raise SystemExit(1)
 try:
-    document = json.load(sys.stdin, object_pairs_hook=strict_object)
+    document = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=strict_object
+    )
     service = document["service"]
     if not isinstance(service, dict):
         raise TypeError("service is not an object")
-except (ValueError, KeyError, TypeError) as exc:
+except (UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
     print(f"FAIL: show-service output is not a strict service record ({exc})",
           file=sys.stderr)
     raise SystemExit(1)
@@ -577,7 +709,8 @@ if actual != expected:
           file=sys.stderr)
     raise SystemExit(1)
 print("on-chain record ok:", actual)
-' "$SERVICE_ID" "$SERVICE_NAME" "$COMPUTE_UNITS" "$EXPECTED_OWNER"; then
+' "$SERVICE_ID" "$SERVICE_NAME" "$COMPUTE_UNITS" "$EXPECTED_OWNER" \
+  "$WORK_DIR/service.json"; then
   print_backend_log
   exit 1
 fi
@@ -594,6 +727,16 @@ fi
 if [ -s "$WORK_DIR/pocketd.err" ]; then
   cat "$WORK_DIR/pocketd.err" >&2
   echo "FAIL: raw card query exited 0 but also wrote to stderr" >&2
+  print_backend_log
+  exit 1
+fi
+# Strict-parse both cards before comparing bytes, so identical
+# non-JSON or duplicate-key cards cannot pass by matching.
+if ! strict_parse_card "local" "$CARD_FILE"; then
+  print_backend_log
+  exit 1
+fi
+if ! strict_parse_card "on-chain" "$WORK_DIR/onchain-card.json"; then
   print_backend_log
   exit 1
 fi

@@ -16,14 +16,15 @@ Example, with your own published URLs in place of the ones shown:
       --service-id text-fingerprint-your-unique-suffix \
       --api-name text-fingerprint-your-unique-suffix-api \
       --docs-url https://docs.your-domain.com/text-fingerprint/docs \
-      --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json \
+      --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1.0.0/openapi.json \
       --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators \
       --output build/card.json
 
 Reserved and placeholder hosts are refused: the localhost, local,
 invalid, example, test, onion, and internal top level domains, and
-example.com, example.org, example.net, and your-domain.com with any
-subdomain. Placeholder tokens are refused anywhere they would make
+example.com, example.org, example.net, and your-domain under any top
+level domain, with any subdomain. Placeholder tokens are refused
+anywhere they would make
 the generated card unregistrable, in any letter case: in the service
 ID, in the API name, which is also capped at 64 characters, and in
 any part of a URL, path and query included. A card at or above 4 KiB is refused
@@ -45,7 +46,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "examples" / "card.template.json"
@@ -62,7 +63,6 @@ RESERVED_HOSTS = (
     "example.com",
     "example.org",
     "example.net",
-    "your-domain.com",
 )
 # One placeholder rule set, shared with the register.sh card gate: any
 # of these, in any letter case, anywhere in a value that lands in the
@@ -75,18 +75,39 @@ PLACEHOLDER_TOKENS = (
     "example.org",
     "example.com",
     "example.net",
-    "your-domain.com",
 )
 PLACEHOLDER_TOKEN_PATTERN = re.compile(
-    r"__[A-Za-z0-9_]+__|"
+    r"__[A-Za-z0-9_]+__|your-domain\.[a-z]{2,}|"
     + "|".join(re.escape(token) for token in PLACEHOLDER_TOKENS),
     re.IGNORECASE,
 )
+# Percent-decoding is repeated a bounded number of times when scanning
+# for placeholders, so double or triple encoding cannot smuggle a
+# placeholder past the scan, and a hostile value cannot make the scan
+# loop or expand without limit. Decoding never grows the value.
+MAX_PERCENT_DECODE_ROUNDS = 5
+
+
+def percent_decoded_forms(value):
+    forms = [value]
+    current = value
+    for _ in range(MAX_PERCENT_DECODE_ROUNDS):
+        if "%" not in current:
+            break
+        decoded = unquote(current, errors="replace")
+        if decoded == current:
+            break
+        forms.append(decoded)
+        current = decoded
+    return forms
 
 
 def placeholder_in(value):
-    match = PLACEHOLDER_TOKEN_PATTERN.search(value)
-    return match.group(0) if match else None
+    for form in percent_decoded_forms(value):
+        match = PLACEHOLDER_TOKEN_PATTERN.search(form)
+        if match:
+            return match.group(0)
+    return None
 
 
 def strict_object(pairs):
@@ -169,6 +190,12 @@ def validate_url(parser, label, url):
                 f"must not use the reserved example host {reserved}; "
                 "publish the page at your own public hostname first"
             )
+    if len(labels) >= 2 and labels[-2] == "your-domain":
+        refuse(
+            "must not use the placeholder host your-domain under any "
+            "top level domain; publish the page at your own public "
+            "hostname first"
+        )
     if port is not None and not 1 <= port <= 65535:
         refuse("has a port outside 1 to 65535")
     return url
@@ -295,10 +322,10 @@ def main():
     card["updated"] = updated
 
     text = json.dumps(card, indent=4, sort_keys=True)
-    leftover = PLACEHOLDER_TOKEN_PATTERN.search(text)
+    leftover = placeholder_in(text)
     if leftover:
         print(
-            f"error: unreplaced placeholder {leftover.group(0)} remains "
+            f"error: unreplaced placeholder {leftover} remains "
             "in the card",
             file=sys.stderr,
         )

@@ -1,9 +1,19 @@
-# HA RelayMiner relayer, Mainnet. Substitute your registered service ID
-# for the service ID placeholder before validating or starting.
-# Do not validate this file as written on a normal host: the redis and
+# HA RelayMiner relayer. The shipped endpoints are Mainnet; the
+# Beta rehearsal copy changes them as the README Part 8 table lists.
+# Before use, run the README Part 8 preparation from the repo root
+# with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
+# RELAY_HOSTNAME set to your current values. Preparation substitutes
+# the service ID, both addresses, and the relay hostname across the
+# deploy files and runs the placeholder check, which must print no
+# placeholders left. Then work from examples/deploy exactly, or
+# examples/deploy-beta for the Beta rehearsal copy.
+# Preparation puts your SERVICE_ID as the service key below. Do not
+# validate this file as written on a normal host: the redis and
 # backend hostnames and the /keys path name the Compose network and
-# container mount. Follow the README Part 8 preparation steps first,
-# then validate through Compose, which mounts the exact shipped file.
+# container mount. Validate through Compose from examples/deploy
+# exactly, which mounts the exact shipped file:
+#   docker compose -f docker-compose.yaml run --rm --no-deps \
+#     relayer relayer validate --config /config/relayer.yaml
 listen_addr: "0.0.0.0:8080"
 redis:
   url: "redis://redis:6379"

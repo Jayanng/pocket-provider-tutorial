@@ -10,7 +10,10 @@ default, and never reports a name free from a partial registry.
 Malformed registry data fails closed with exit code 2: a service record
 without an id, a card that is not valid base64 JSON, duplicate JSON
 keys, an apis field that is not a list of strings, stderr on a
-successful query, or pagination that does not add up. A service with
+successful query, pagination that does not add up, or pocketd output
+that is not strict UTF-8 or carries a NUL byte. Output is captured as
+bytes and decoded strictly, so invalid bytes produce a clean error,
+never a traceback and never a name reported free. A service with
 no card at all claims nothing; those are counted and reported. The API
 name itself must satisfy the same rules register.sh enforces, lowercase
 kebab-case, at most 64 characters, and no tutorial placeholder token,
@@ -74,23 +77,40 @@ def fetch_page(args, offset):
         command.append(f"--node={args.node}")
     try:
         result = subprocess.run(
-            command, capture_output=True, text=True, timeout=180
+            command, capture_output=True, timeout=180
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CheckError(f"could not run pocketd: {exc}")
+    # Capture bytes and decode strictly. Text mode would raise an
+    # uncaught UnicodeDecodeError on invalid UTF-8, and lenient
+    # decoding could hide a NUL byte inside otherwise valid JSON.
+    for label, raw in (("stdout", result.stdout), ("stderr", result.stderr)):
+        if b"\x00" in raw:
+            raise CheckError(
+                f"pocketd all-services {label} at page offset {offset} "
+                "contains a NUL byte; refusing to trust it"
+            )
+    try:
+        stdout = result.stdout.decode("utf-8")
+        stderr = result.stderr.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckError(
+            f"pocketd all-services output at page offset {offset} is "
+            f"not strict UTF-8 ({exc}); refusing to trust it"
+        )
     if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip()
+        detail = stderr.strip() or stdout.strip()
         raise CheckError(
             f"pocketd all-services failed at page offset {offset} "
             f"with exit {result.returncode}: {detail[:500]}"
         )
-    if result.stderr:
+    if stderr:
         raise CheckError(
             f"pocketd all-services exited 0 at page offset {offset} "
-            f"but also wrote to stderr: {result.stderr.strip()[:500]}"
+            f"but also wrote to stderr: {stderr.strip()[:500]}"
         )
     try:
-        document = strict_loads(result.stdout)
+        document = strict_loads(stdout)
     except ValueError as exc:
         raise CheckError(
             f"pocketd all-services returned malformed JSON at page "
@@ -282,6 +302,10 @@ def claimants_for(services, api_name):
         except (binascii.Error, ValueError):
             raise CheckError(
                 f"service {service_id} card is not valid base64"
+            )
+        if b"\x00" in raw:
+            raise CheckError(
+                f"service {service_id} card contains a NUL byte"
             )
         try:
             decoded = strict_loads(raw.decode("utf-8"))

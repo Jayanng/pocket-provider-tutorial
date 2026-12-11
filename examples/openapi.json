@@ -194,7 +194,7 @@
         }
     },
     "info": {
-        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only; the Content-Length on a HEAD response describes the JSON body the same request with another method would have returned. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404 in the Error shape, which OpenAPI cannot declare as a path item. A wrong method on a known path returns 405. Wrong-method and parser-level failures are the default response on every operation: 405 wrong method, 400 malformed request line, 414 overlong request URI, 431 overlong or too many headers, 501 unknown method, and 505 unsupported HTTP version, all in the Error shape. One request must arrive inside an overall deadline, 30 seconds by default; a request that misses it after sending some bytes is closed without a response. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes. Schema exactness scope: response object shapes are exact, including additionalProperties false, the fixed version, and the root endpoint list. Deployment-specific values are represented in the safe direction only: the configured service ID by its pattern, the configured body limit by its allowed range, and parser-level error text as a string, because that text comes from the Python standard library and can vary by Python version. Publish this file at a version-addressed URL and never overwrite that URL; a changed spec gets a new version path.",
+        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only; the Content-Length on a HEAD response describes the JSON body the same request with another method would have returned. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404 in the Error shape, which OpenAPI cannot declare as a path item. A wrong method on a known path returns 405. Wrong-method and parser-level failures are the default response on every operation: 405 wrong method, 400 malformed request line, 414 overlong request URI, 431 overlong or too many headers, 501 unknown method, and 505 unsupported HTTP version, all in the Error shape. One request must arrive inside an overall deadline, 30 seconds by default; a request that misses it after sending some bytes is closed without a response, and 408 and 499 are access-log statuses only, never sent as responses. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes. Request-form leniency: this spec describes the documented request forms and does not claim the following variants are refused. Routing uses only the path component of the request target, so a query string is ignored, an absolute-form target is routed by its path with the authority not checked, percent-encoding in the path is not decoded before routing, and the Host header is not required or checked. Content-Type parameters, including charset, are ignored; the body itself must be UTF-8 JSON whatever charset is declared. The Expect header is ignored, including 100-continue and unknown values, and no 100 response is ever sent. HTTP version handling: HTTP/1.0 and HTTP/1.1 requests are accepted, as are HTTP/1.x requests with x above 1 and HTTP/0.x requests; a two-word request line is accepted only for GET and only once the following header block ends; HTTP/2.0 and above are refused with 505 and a malformed version with 400; every response uses an HTTP/1.1 status line. A successful response keeps the connection alive for HTTP/1.1 and higher HTTP/1.x versions unless the client asks to close it, and closes it for HTTP/1.0 and below unless the client asks for keep-alive; error responses always close the connection. Exactness scope: for the documented operations, the response object shapes and the status codes are exact, including additionalProperties false, the fixed version, and the root endpoint list. The Server, Date, and Connection headers are declared on every response that sends them, with the conditions under which each is present or absent stated in its description; the declarations are not a claim that no other headers are sent, since Content-Type and Content-Length accompany every JSON response and conditional headers such as Allow and Retry-After are declared where they apply. Deployment-specific values are represented in the safe direction only: the configured service ID by its pattern, the configured body limit by its allowed range, and parser-level error text as a string, because that text comes from the Python standard library and can vary by Python version. Publish this file at a version-addressed URL and never overwrite that URL; a changed spec gets a new version path.",
         "title": "Text Fingerprint API",
         "version": "0.2.0"
     },
@@ -218,6 +218,30 @@
                                 "schema": {
                                     "enum": [
                                         "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Present with the value close only when the connection will close after this response, because the client asked to close it or its HTTP version defaults to closing; absent when the connection is kept alive",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -261,6 +285,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -300,9 +339,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -345,6 +399,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -364,7 +433,7 @@
                                 }
                             }
                         },
-                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
+                        "description": "Server busy: the in-flight request limit was reached, with Server and Date headers, or the accepted connection limit was reached, with neither header. Both forms carry Retry-After and Connection: close. Retry shortly.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",
@@ -384,9 +453,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "The HTTP-date the response was sent, except on the accepted-connection-limit form of this response, which carries no Date header",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "TextFingerprint, except on the accepted-connection-limit form of this response, which carries no Server header",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -435,6 +519,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -459,7 +558,7 @@
                             }
                         }
                     },
-                    "description": "JSON object with a text string. Extra properties are ignored by the backend.",
+                    "description": "JSON object with a text string. Extra properties are ignored by the backend. Duplicate JSON keys at any level and the non-standard JSON constants NaN, Infinity, and -Infinity are refused with 400.",
                     "required": true
                 },
                 "responses": {
@@ -478,6 +577,30 @@
                                 "schema": {
                                     "enum": [
                                         "no-store"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Connection": {
+                                "description": "Present with the value close only when the connection will close after this response, because the client asked to close it or its HTTP version defaults to closing; absent when the connection is kept alive",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -501,7 +624,7 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, a body that is not valid UTF-8 JSON, not a JSON object, missing a text string, or carrying text that is not encodable as UTF-8. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, a body that is not valid UTF-8 JSON, not a JSON object, carrying duplicate JSON keys at any level, carrying a non-standard JSON constant (NaN, Infinity, or -Infinity), missing a text string, or carrying text that is not encodable as UTF-8. The connection is closed.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",
@@ -517,6 +640,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -560,6 +698,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -595,6 +748,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -638,9 +806,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -683,6 +866,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -702,7 +900,7 @@
                                 }
                             }
                         },
-                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
+                        "description": "Server busy: the in-flight request limit was reached, with Server and Date headers, or the accepted connection limit was reached, with neither header. Both forms carry Retry-After and Connection: close. Retry shortly.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",
@@ -722,9 +920,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "The HTTP-date the response was sent, except on the accepted-connection-limit form of this response, which carries no Date header",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "TextFingerprint, except on the accepted-connection-limit form of this response, which carries no Server header",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -769,6 +982,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -809,6 +1037,30 @@
                                     "type": "string"
                                 }
                             },
+                            "Connection": {
+                                "description": "Present with the value close only when the connection will close after this response, because the client asked to close it or its HTTP version defaults to closing; absent when the connection is kept alive",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -844,6 +1096,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -887,6 +1154,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -913,7 +1195,7 @@
                                 }
                             }
                         },
-                        "description": "Either the fingerprint self-test failed, in the HealthError shape with no Retry-After header, or the server is busy, in the Error shape with a Retry-After header.",
+                        "description": "Either the fingerprint self-test failed, in the HealthError shape with Server and Date headers and no Retry-After header, or the server is busy, in the Error shape with a Retry-After header. The busy form carries Server and Date when the in-flight request limit was reached and carries neither when the accepted connection limit was reached.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",
@@ -933,9 +1215,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "The HTTP-date the response was sent, except on the accepted-connection-limit form of this response, which carries no Date header",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Present only on the server-busy form; absent when the self-test failed",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "TextFingerprint, except on the accepted-connection-limit form of this response, which carries no Server header",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -980,6 +1277,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -1020,6 +1332,30 @@
                                     "type": "string"
                                 }
                             },
+                            "Connection": {
+                                "description": "Present with the value close only when the connection will close after this response, because the client asked to close it or its HTTP version defaults to closing; absent when the connection is kept alive",
+                                "schema": {
+                                    "enum": [
+                                        "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -1055,6 +1391,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }
@@ -1098,6 +1449,21 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
                             "X-Content-Type-Options": {
                                 "description": "Always nosniff",
                                 "schema": {
@@ -1117,7 +1483,7 @@
                                 }
                             }
                         },
-                        "description": "Server busy: the in-flight request limit or the accepted connection limit was reached. Retry shortly.",
+                        "description": "Server busy: the in-flight request limit was reached, with Server and Date headers, or the accepted connection limit was reached, with neither header. Both forms carry Retry-After and Connection: close. Retry shortly.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",
@@ -1137,9 +1503,24 @@
                                     "type": "string"
                                 }
                             },
+                            "Date": {
+                                "description": "The HTTP-date the response was sent, except on the accepted-connection-limit form of this response, which carries no Date header",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
                                 "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "TextFingerprint, except on the accepted-connection-limit form of this response, which carries no Server header",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
+                                    ],
                                     "type": "string"
                                 }
                             },
@@ -1184,6 +1565,21 @@
                                 "schema": {
                                     "enum": [
                                         "close"
+                                    ],
+                                    "type": "string"
+                                }
+                            },
+                            "Date": {
+                                "description": "Always the HTTP-date the response was sent",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Server": {
+                                "description": "Always TextFingerprint",
+                                "schema": {
+                                    "enum": [
+                                        "TextFingerprint"
                                     ],
                                     "type": "string"
                                 }

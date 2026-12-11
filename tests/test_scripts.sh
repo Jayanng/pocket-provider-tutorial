@@ -24,15 +24,44 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 emit_json() {
   python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read()), indent=2))'
 }
+# Replace the CORRUPT marker in otherwise passing JSON with a NUL
+# byte or an invalid UTF-8 byte. Shell command substitution would
+# strip the NUL and turn the value back into the passing one, so
+# only file capture with strict decoding refuses these.
+emit_corrupt() {
+  CORRUPT_KIND="$1" python3 -c '
+import os
+import sys
+
+data = sys.stdin.buffer.read()
+replacement = b"\x00" if os.environ["CORRUPT_KIND"] == "nul" else b"\xff"
+sys.stdout.buffer.write(data.replace(b"CORRUPT", replacement))
+'
+}
 SHOW_ID=""
+ADD_SERVICE_ID=""
+ADD_SERVICE_NAME=""
+ADD_SERVICE_UNITS=""
 PREV_ARG=""
+ADD_POSITION=0
 for ARG in "$@"; do
   if [ "$PREV_ARG" = "show-service" ]; then SHOW_ID="$ARG"; fi
+  if [ "$ADD_POSITION" = "1" ]; then ADD_SERVICE_ID="$ARG"; fi
+  if [ "$ADD_POSITION" = "2" ]; then ADD_SERVICE_NAME="$ARG"; fi
+  if [ "$ADD_POSITION" = "3" ]; then ADD_SERVICE_UNITS="$ARG"; fi
+  if [ "$ADD_POSITION" -gt 0 ]; then
+    ADD_POSITION=$((ADD_POSITION + 1))
+  fi
+  if [ "$ARG" = "add-service" ]; then ADD_POSITION=1; fi
   PREV_ARG="$ARG"
 done
 case "$*" in
   *"tx service validate-card"*)
     echo "valid service card"
+    if [ -n "${FAKE_MUTATE_CARD_FILE:-}" ]; then
+      printf 'mutated after the gate REPLACE_WITH_GARBAGE\n' \
+        > "$FAKE_MUTATE_CARD_FILE"
+    fi
     ;;
   *"keys show"*)
     echo "$FAKE_OWNER"
@@ -133,6 +162,10 @@ case "$*" in
           "    \"owner_address\": \"$FAKE_OWNER\"" \
           '  }' '}'
         ;;
+      nul|invalid-utf8)
+        printf '{"service":{"id":"%s","name":"TextCORRUPTFingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
+          "$SHOW_ID" "$FAKE_OWNER" | emit_corrupt "$FAKE_SHOW_MODE"
+        ;;
       stderr-success)
         printf '{"service":{"id":"%s","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
           "$SHOW_ID" "$FAKE_OWNER" | emit_json
@@ -168,6 +201,23 @@ case "$*" in
         printf '%s\n' '{' '  "params": {' '    "add_service_fee": {' \
           '      "denom": "upokt",' '      "amount": "5",' \
           '      "amount": "1000000000"' '    }' '  }' '}'
+        ;;
+      nul|invalid-utf8)
+        printf '%s\n' '{"params":{"add_service_fee":{"denom":"upokt","amount":"1000000000CORRUPT"}}}' \
+          | emit_corrupt "$FAKE_PARAMS_MODE"
+        ;;
+      large)
+        python3 -c '
+import json
+
+doc = {
+    "params": {
+        "add_service_fee": {"denom": "upokt", "amount": "1000000000"},
+        "padding": "x" * 300000,
+    }
+}
+print(json.dumps(doc, indent=2))
+'
         ;;
       stderr-success)
         echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"1000000000"}}}' | emit_json
@@ -247,6 +297,10 @@ case "$*" in
           '  "pagination": {' '    "next_key": "",' \
           '    "total": "1"' '  }' '}'
         ;;
+      nul|invalid-utf8)
+        printf '%s\n' '{"balances":[{"denom":"upokt","amount":"2000000000CORRUPT"}],"pagination":{"total":"1"}}' \
+          | emit_corrupt "$FAKE_BALANCE_MODE"
+        ;;
       stderr-success)
         echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"total":"1"}}' | emit_json
         echo "warning: cache is stale" >&2
@@ -264,7 +318,54 @@ case "$*" in
     esac
     ;;
   *"tx service add-service"*"--generate-only"*)
-    echo '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"fake"}]}}' | emit_json
+    case "${FAKE_UNSIGNED_MODE:-}" in
+      wrong-service)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"someone-else","name":"%s","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" | emit_json
+        ;;
+      wrong-name)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"%s","name":"Wrong Name","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_UNITS" | emit_json
+        ;;
+      wrong-units)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"%s","name":"%s","compute_units_per_relay":"999"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" | emit_json
+        ;;
+      wrong-type)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgOther","service_id":"%s","name":"%s","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" | emit_json
+        ;;
+      empty-messages)
+        echo '{"body":{"messages":[]}}' | emit_json
+        ;;
+      two-messages)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"%s","name":"%s","compute_units_per_relay":"%s"},{"@type":"/pocket.service.MsgAddService","service_id":"%s","name":"%s","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" | emit_json
+        ;;
+      duplicate-keys)
+        printf '%s\n' '{' '  "body": {' '    "messages": [' '      {' \
+          '        "@type": "/pocket.service.MsgAddService",' \
+          '        "service_id": "someone-else",' \
+          "        \"service_id\": \"$ADD_SERVICE_ID\"," \
+          "        \"name\": \"$ADD_SERVICE_NAME\"," \
+          "        \"compute_units_per_relay\": \"$ADD_SERVICE_UNITS\"" \
+          '      }' '    ]' '  }' '}'
+        ;;
+      nul|invalid-utf8)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"%sCORRUPT","name":"%s","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" \
+          | emit_corrupt "$FAKE_UNSIGNED_MODE"
+        ;;
+      fail)
+        echo "rpc error: code = Unavailable desc = connection refused" >&2
+        exit 1
+        ;;
+      *)
+        printf '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"%s","name":"%s","compute_units_per_relay":"%s"}]}}\n' \
+          "$ADD_SERVICE_ID" "$ADD_SERVICE_NAME" "$ADD_SERVICE_UNITS" | emit_json
+        ;;
+    esac
     ;;
   *"tx service add-service"*)
     case "${FAKE_BROADCAST_MODE:-}" in
@@ -291,6 +392,11 @@ case "$*" in
           '  "txhash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",' \
           '  "txhash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",' \
           '  "code": 0' '}'
+        ;;
+      nul|invalid-utf8)
+        printf '{"height":"0","txhash":"%sCORRUPTA","code":0}\n' \
+          "$(printf '%63s' '' | tr ' ' 'A')" \
+          | emit_corrupt "$FAKE_BROADCAST_MODE"
         ;;
       nonzero-code)
         echo '{"height":"0","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":7,"raw_log":"check failed"}' | emit_json
@@ -391,6 +497,15 @@ elif mode == "huge-numeric-height":
     doc["height"] = 1234567890123456789
 elif mode == "huge-string-height":
     doc["height"] = "1234567890123456789"
+elif mode in ("nul", "invalid-utf8"):
+    replacement = b"\x00" if mode == "nul" else b"\xff"
+    payload = (
+        b"{\"height\": \"12CORRUPT3\", \"txhash\": \""
+        + txhash.encode("ascii")
+        + b"\", \"code\": 0}\n"
+    )
+    sys.stdout.buffer.write(payload.replace(b"CORRUPT", replacement))
+    raise SystemExit(0)
 elif mode == "stderr-success":
     print("warning: cache is stale", file=sys.stderr)
 else:
@@ -446,6 +561,14 @@ def card(apis):
     ).decode("ascii")
 
 
+if mode in ("nul", "invalid-utf8"):
+    replacement = b"\x00" if mode == "nul" else b"\xff"
+    payload = (
+        b'{"service": [], "pagination": {"total": "0CORRUPT", '
+        b'"next_key": ""}}\n'
+    )
+    sys.stdout.buffer.write(payload.replace(b"CORRUPT", replacement))
+    sys.exit(0)
 if mode == "top-malformed":
     print(json.dumps({"service": {}}, indent=2))
     sys.exit(0)
@@ -927,7 +1050,7 @@ python3 examples/make-card.py \
   --service-id text-fingerprint-reader-example \
   --api-name text-fingerprint-reader-example-api \
   --docs-url https://docs.fingerprint-docs.dev/text-fingerprint/docs \
-  --spec-url https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1/openapi.json \
+  --spec-url https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1.0.0/openapi.json \
   --operator-docs-url https://docs.fingerprint-docs.dev/text-fingerprint/operators \
   --updated 2026-12-11 \
   --output "$WORK_DIR/readme-card.json" >"$WORK_DIR/out.txt" 2>&1
@@ -947,7 +1070,7 @@ assert card["docs"] == "https://docs.fingerprint-docs.dev/text-fingerprint/docs"
 assert card["specs"][0]["api"] == "text-fingerprint-reader-example-api"
 assert (
     card["specs"][0]["url"]
-    == "https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1/openapi.json"
+    == "https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1.0.0/openapi.json"
 )
 assert card["serving"]["docs"] == "https://docs.fingerprint-docs.dev/text-fingerprint/operators"
 assert card["updated"] == "2026-12-11"
@@ -1135,6 +1258,38 @@ elif mode == "bad-updated":
     card["updated"] = "2026-13-40"
 elif mode == "large":
     card["description"] += " padding" * 200
+elif mode == "encoded-placeholder":
+    card["description"] += " https://docs.fingerprint-docs.dev/%79our-domain.com"
+elif mode == "double-encoded-placeholder":
+    card["description"] += " %252579our-domain.org"
+elif mode == "triple-encoded-placeholder":
+    card["description"] += " %25252579our-domain.net"
+elif mode == "your-domain-org-docs":
+    card["docs"] = "https://docs.your-domain.org/docs"
+elif mode == "schema-missing":
+    del card["schema"]
+elif mode == "schema-wrong":
+    card["schema"] = "pocket-service-card/v2"
+elif mode == "rpc-types-missing":
+    del card["rpc_types"]
+elif mode == "rpc-types-empty":
+    card["rpc_types"] = []
+elif mode == "rpc-types-wrong":
+    card["rpc_types"][0]["type"] = "GRPC"
+elif mode == "description-missing":
+    del card["description"]
+elif mode == "access-missing":
+    del card["access"]
+elif mode == "results-missing":
+    del card["results"]
+elif mode == "serving-backend-missing":
+    del card["serving"]["backend"]
+elif mode == "implementations-empty":
+    card["serving"]["implementations"] = []
+elif mode == "min-ram-missing":
+    del card["serving"]["min_ram_gb"]
+elif mode == "specs-kind-wrong":
+    card["specs"][0]["kind"] = "graphql"
 Path(sys.argv[3]).write_text(json.dumps(card, indent=4) + "\n",
                             encoding="utf-8")
 PYEOF
@@ -1384,7 +1539,26 @@ cat > "$WORK_DIR/pocketd-verify" <<'FAKEEOF'
 #!/usr/bin/env bash
 case "$*" in
   *"query service show-service"*)
-    if [ "${FAKE_VERIFY_MODE:-}" = "duplicate-owner" ]; then
+    if [ "${FAKE_VERIFY_MODE:-}" = "show-nul" ] \
+      || [ "${FAKE_VERIFY_MODE:-}" = "show-invalid-utf8" ]; then
+      CORRUPT_KIND=nul
+      if [ "$FAKE_VERIFY_MODE" = "show-invalid-utf8" ]; then
+        CORRUPT_KIND=invalid-utf8
+      fi
+      printf '%s\n' '{' '  "service": {' \
+        '    "id": "text-fingerprint-v1",' \
+        '    "name": "TextCORRUPTFingerprint",' \
+        '    "compute_units_per_relay": "500",' \
+        '    "owner_address": "pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"' \
+        '  }' '}' | CORRUPT_KIND="$CORRUPT_KIND" python3 -c '
+import os
+import sys
+
+data = sys.stdin.buffer.read()
+replacement = b"\x00" if os.environ["CORRUPT_KIND"] == "nul" else b"\xff"
+sys.stdout.buffer.write(data.replace(b"CORRUPT", replacement))
+'
+    elif [ "${FAKE_VERIFY_MODE:-}" = "duplicate-owner" ]; then
       printf '%s\n' '{' '  "service": {' \
         '    "id": "text-fingerprint-v1",' \
         '    "name": "Text Fingerprint",' \
@@ -1405,7 +1579,33 @@ case "$*" in
     fi
     ;;
   *"query service card"*)
-    cat examples/card.json
+    case "${FAKE_VERIFY_MODE:-}" in
+      card-duplicate)
+        printf '%s\n' '{"schema": "pocket-service-card/v1",' \
+          ' "schema": "pocket-service-card/v1"}'
+        ;;
+      card-not-json)
+        echo "not json at all"
+        ;;
+      card-nul|card-invalid-utf8)
+        CORRUPT_KIND=nul
+        if [ "$FAKE_VERIFY_MODE" = "card-invalid-utf8" ]; then
+          CORRUPT_KIND=invalid-utf8
+        fi
+        printf '{"schema": "pocket-service-card/v1CORRUPT"}\n' \
+          | CORRUPT_KIND="$CORRUPT_KIND" python3 -c '
+import os
+import sys
+
+data = sys.stdin.buffer.read()
+replacement = b"\x00" if os.environ["CORRUPT_KIND"] == "nul" else b"\xff"
+sys.stdout.buffer.write(data.replace(b"CORRUPT", replacement))
+'
+        ;;
+      *)
+        cat examples/card.json
+        ;;
+    esac
     if [ "${FAKE_VERIFY_MODE:-}" = "card-stderr" ]; then
       echo "warning: cache is stale" >&2
     fi
@@ -1853,6 +2053,619 @@ else
   echo "FAIL: valid preparation did not substitute values"
   FAILURES=$((FAILURES + 1))
 fi
+
+# Sixth-audit README block regressions: preparation rerun, validation
+# depth, Beta conversion, copy guard, and strict embedded parsers.
+run_prepare() {
+  (
+    cd "$PREPARE_TEST_DIR" || exit 99
+    OWNER_ADDRESS="$1" OPERATOR_ADDRESS="$2" SERVICE_ID="$3" \
+    RELAY_HOSTNAME="$4" \
+    bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
+  ) >"$WORK_DIR/out.txt" 2>&1
+}
+OPERATOR_OK="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc"
+run_prepare "$FAKE_OWNER" "$OPERATOR_OK" \
+  text-fingerprint-reader-example relay.fingerprint-docs.dev
+check "preparation rerun with same values succeeds" 0 $?
+check_output_contains "same-value rerun prints success" \
+  "no placeholders left"
+cp "$PREPARE_TEST_DIR/examples/deploy/supplier_stake_config.yaml" \
+  "$WORK_DIR/supplier-stake-prepared.yaml"
+run_prepare "$FAKE_OWNER" "$OPERATOR_OK" \
+  text-fingerprint-other-reader relay.other-docs.dev
+check "preparation rerun with changed values refuses" 1 $?
+check_output_contains "changed rerun names stale values" "stale values"
+check_output_not_contains "changed rerun prints no success line" \
+  "no placeholders left"
+if cmp -s "$WORK_DIR/supplier-stake-prepared.yaml" \
+    "$PREPARE_TEST_DIR/examples/deploy/supplier_stake_config.yaml"; then
+  echo "ok: changed rerun changed no deployment file"
+else
+  echo "FAIL: changed rerun mutated a deployment file"
+  FAILURES=$((FAILURES + 1))
+fi
+rm -rf "$PREPARE_TEST_DIR/examples/deploy"
+cp -R examples/deploy "$PREPARE_TEST_DIR/examples/deploy"
+run_prepare "$FAKE_OWNER" "$OPERATOR_OK" replacement-reader \
+  RELAY.REPLACEMENT.DEV
+check "preparation accepts replacement values and uppercase host" 0 $?
+if grep -Fq "relay.replacement.dev" \
+    "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example" \
+  && grep -Fq "replacement-reader" \
+    "$PREPARE_TEST_DIR/examples/deploy/relayer.yaml"; then
+  echo "ok: hostname lowercased and replacement values substituted"
+else
+  echo "FAIL: replacement preparation did not substitute as claimed"
+  FAILURES=$((FAILURES + 1))
+fi
+for BAD_PREPARE in bad-checksum owner-equals-operator arpa alt; do
+  rm -rf "$PREPARE_TEST_DIR/examples/deploy"
+  cp -R examples/deploy "$PREPARE_TEST_DIR/examples/deploy"
+  case "$BAD_PREPARE" in
+    bad-checksum)
+      run_prepare "pokt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" \
+        "$OPERATOR_OK" text-fingerprint-reader-example \
+        relay.fingerprint-docs.dev ;;
+    owner-equals-operator)
+      run_prepare "$FAKE_OWNER" "$FAKE_OWNER" \
+        text-fingerprint-reader-example relay.fingerprint-docs.dev ;;
+    arpa)
+      run_prepare "$FAKE_OWNER" "$OPERATOR_OK" \
+        text-fingerprint-reader-example relay.home.arpa ;;
+    alt)
+      run_prepare "$FAKE_OWNER" "$OPERATOR_OK" \
+        text-fingerprint-reader-example relay.foo.alt ;;
+  esac
+  check "preparation refuses $BAD_PREPARE" 1 $?
+  check_output_not_contains "preparation $BAD_PREPARE no success" \
+    "no placeholders left"
+done
+
+# Exact Beta conversion and copy guard blocks from the README.
+python3 - "$WORK_DIR/readme-beta-convert.sh" \
+  "$WORK_DIR/readme-beta-copy.sh" <<'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+readme = Path("README.md").read_text(encoding="utf-8")
+blocks = re.findall(r"```bash\n(.*?)```", readme, re.DOTALL)
+for marker, target in (
+    ("convert_beta_endpoints", sys.argv[1]),
+    ("copy_beta_deploy", sys.argv[2]),
+):
+    found = [block for block in blocks if marker in block]
+    assert len(found) == 1, f"found {len(found)} {marker} blocks"
+    Path(target).write_text(found[0], encoding="utf-8")
+PYEOF
+check "README Beta blocks extracted exactly" 0 $?
+BETA_TEST_DIR="$WORK_DIR/beta-check"
+mkdir -p "$BETA_TEST_DIR/examples"
+cp -R examples/deploy "$BETA_TEST_DIR/examples/deploy"
+(
+  cd "$BETA_TEST_DIR" || exit 99
+  bash --noprofile --norc "$WORK_DIR/readme-beta-copy.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "Beta copy guard copies when absent" 0 $?
+(
+  cd "$BETA_TEST_DIR" || exit 99
+  bash --noprofile --norc "$WORK_DIR/readme-beta-copy.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "Beta copy guard refuses existing copy" 1 $?
+check_output_contains "Beta copy refusal names existing directory" \
+  "already exists"
+if [ ! -e "$BETA_TEST_DIR/examples/deploy-beta/deploy" ]; then
+  echo "ok: Beta copy guard never nested a second deploy directory"
+else
+  echo "FAIL: Beta copy guard nested a second deploy directory"
+  FAILURES=$((FAILURES + 1))
+fi
+(
+  cd "$BETA_TEST_DIR/examples/deploy" || exit 99
+  OWNER_ADDRESS="$FAKE_OWNER" OPERATOR_ADDRESS="$OPERATOR_OK" \
+  SERVICE_ID=text-fingerprint-reader-example \
+  RELAY_HOSTNAME=relay-beta.fingerprint-docs.dev \
+  DEPLOY_DIR=. bash --noprofile --norc "$WORK_DIR/readme-prepare.sh" \
+    >/dev/null 2>&1
+  bash --noprofile --norc "$WORK_DIR/readme-beta-convert.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "Beta conversion succeeds on prepared files" 0 $?
+check_output_contains "Beta conversion shows beta network" "network: beta"
+for DRIFT in placeholder chain-spacing block-spacing; do
+  rm -rf "$BETA_TEST_DIR/examples/deploy"
+  cp -R examples/deploy "$BETA_TEST_DIR/examples/deploy"
+  (
+    cd "$BETA_TEST_DIR/examples/deploy" || exit 99
+    OWNER_ADDRESS="$FAKE_OWNER" OPERATOR_ADDRESS="$OPERATOR_OK" \
+    SERVICE_ID=text-fingerprint-reader-example \
+    RELAY_HOSTNAME=relay-beta.fingerprint-docs.dev \
+    DEPLOY_DIR=. bash --noprofile --norc "$WORK_DIR/readme-prepare.sh" \
+      >/dev/null 2>&1
+    case "$DRIFT" in
+      placeholder)
+        printf '\n# REPLACE_WITH_YOUR_SERVICE_ID\n' >> relayer.yaml ;;
+      chain-spacing)
+        sed -i.bak 's/chain_id: "pocket"/chain_id:  "pocket"/' miner.yaml ;;
+      block-spacing)
+        sed -i.bak 's/block_time_seconds: 60/block_time_seconds:  60/' \
+          miner.yaml ;;
+    esac
+    rm -f *.bak
+    bash --noprofile --norc "$WORK_DIR/readme-beta-convert.sh"
+  ) >"$WORK_DIR/out.txt" 2>&1
+  check "Beta conversion refuses $DRIFT drift" 1 $?
+done
+
+# Exact README embedded parsers refuse duplicate keys. Extract the
+# python3 -c programs from the Part 5 and Part 6 blocks and the
+# heredoc from the Part 8 card confirmation, then feed duplicates.
+python3 - "$WORK_DIR" <<'PYEOF'
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+readme = Path("README.md").read_text(encoding="utf-8")
+programs = re.findall(r"python3 -c '\n(.*?)'\)\"", readme, re.DOTALL)
+assert len(programs) == 2, f"found {len(programs)} embedded parsers"
+balance, tx = programs
+cases = [
+    (balance, b'{"balances": [], "balances": [{"denom": "upokt",'
+              b' "amount": "2000000000"}],'
+              b' "pagination": {"total": "1", "next_key": null}}', "0"),
+    (balance, b'{"balances": [{"denom": "upokt",'
+              b' "amount": "2000000000"}],'
+              b' "pagination": {"total": "2", "next_key": null}}', "0"),
+    (balance, b'{"balances": [{"denom": "upokt",'
+              b' "amount": "2000000000"}],'
+              b' "pagination": {"total": "1", "next_key": "abc"}}', "0"),
+    (tx, b'{"code": 9, "code": 0, "height": 123}', ""),
+    (tx, b'{"code": 0, "height": "0123"}', ""),
+    (tx, b'{"code": true, "height": 123}', ""),
+    (tx, b'{"code": 0, "height": 123}', "0 123"),
+]
+for index, (program, payload, expected) in enumerate(cases):
+    result = subprocess.run(
+        [sys.executable, "-c", program], input=payload,
+        capture_output=True, check=False,
+    )
+    got = result.stdout.decode().strip()
+    assert got == expected, f"parser case {index}: {got!r} != {expected!r}"
+heredocs = re.findall(
+    r"python3 - \"\$CARD_FILE\".*?<<'PYEOF'\n(.*?)PYEOF", readme, re.DOTALL
+)
+assert len(heredocs) == 1, f"found {len(heredocs)} card confirmations"
+card = work / "dup-identity-card.json"
+card.write_text(
+    '{"identity": {"id": "other", "apis": []},'
+    ' "identity": {"id": "svc", "apis": ["svc-api"]}}',
+    encoding="utf-8",
+)
+result = subprocess.run(
+    [sys.executable, "-", str(card), "svc", "svc-api"],
+    input=heredocs[0], capture_output=True, text=True, check=False,
+)
+assert result.returncode == 1, result.stdout + result.stderr
+assert "duplicate key" in result.stderr, result.stderr
+print("readme parsers strict")
+PYEOF
+check "README embedded parsers refuse duplicate keys" 0 $?
+
+# 37. Sixth-audit regressions.
+#
+# NUL and invalid UTF-8 bytes in pocketd JSON refuse on every
+# surface. The corrupt marker sits inside an otherwise passing
+# value, so shell command substitution stripping the NUL would have
+# turned it back into a passing run.
+for CORRUPT in nul invalid-utf8; do
+  FAKE_EXISTING_OWNER="$FAKE_OWNER"
+  export FAKE_EXISTING_OWNER
+  NETWORK_ARG=beta run_register env FAKE_SHOW_MODE="$CORRUPT" \
+    ALLOW_UPDATE=1 \
+    CONFIRM_UPDATE="update text-fingerprint-test-reader" \
+    >"$WORK_DIR/exit.txt"
+  check "show-service $CORRUPT refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "show-service $CORRUPT broadcast nothing"
+  FAKE_EXISTING_OWNER=""
+  export FAKE_EXISTING_OWNER
+  NETWORK_ARG=beta run_register env FAKE_PARAMS_MODE="$CORRUPT" \
+    >"$WORK_DIR/exit.txt"
+  check "params $CORRUPT refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "params $CORRUPT broadcast nothing"
+  NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE="$CORRUPT" \
+    >"$WORK_DIR/exit.txt"
+  check "balance $CORRUPT refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "balance $CORRUPT broadcast nothing"
+  mkdir -p build
+  printf 'stale artifact\n' > build/unsigned-tx.json
+  NETWORK_ARG=beta run_register env DRY_RUN=1 \
+    FAKE_UNSIGNED_MODE="$CORRUPT" >"$WORK_DIR/exit.txt"
+  check "unsigned tx $CORRUPT refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "unsigned tx $CORRUPT broadcast nothing"
+  if [ ! -e build/unsigned-tx.json ]; then
+    echo "ok: unsigned tx $CORRUPT deleted the artifact"
+  else
+    echo "FAIL: unsigned tx $CORRUPT left an artifact"
+    FAILURES=$((FAILURES + 1))
+  fi
+  NETWORK_ARG=beta run_register env FAKE_BROADCAST_MODE="$CORRUPT" \
+    >"$WORK_DIR/exit.txt"
+  check "broadcast $CORRUPT refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_output_contains "broadcast $CORRUPT warns against blind retry" \
+    "Do not broadcast again blindly"
+  if grep -q "query tx" "$FAKE_LOG"; then
+    echo "FAIL: broadcast $CORRUPT still polled query tx"
+    FAILURES=$((FAILURES + 1))
+  else
+    echo "ok: broadcast $CORRUPT never polled query tx"
+  fi
+  NETWORK_ARG=beta run_register env FAKE_TX_MODE="$CORRUPT" \
+    TX_POLL_ATTEMPTS=2 TX_POLL_INTERVAL_SECONDS=0 \
+    >"$WORK_DIR/exit.txt"
+  check "query tx $CORRUPT never commits" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_output_not_contains "query tx $CORRUPT prints no commitment" \
+    "committed: code 0"
+  FAKE_API_MODE="$CORRUPT" \
+  python3 examples/check-api-name.py text-fingerprint-test-reader-api \
+    --network beta --pocketd "$WORK_DIR/pocketd-pages" \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "check-api-name $CORRUPT exits 2" 2 $?
+  check_output_not_contains "check-api-name $CORRUPT shows no traceback" \
+    "Traceback"
+  check_output_not_contains "check-api-name $CORRUPT never reports free" \
+    "is free to claim"
+  FAKE_VERIFY_MODE="show-$CORRUPT" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify show-service $CORRUPT fails" 1 $?
+  check_output_not_contains "verify show-service $CORRUPT never passes" \
+    "PASS: backend"
+  FAKE_VERIFY_MODE="card-$CORRUPT" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify on-chain card $CORRUPT fails" 1 $?
+  check_output_not_contains "verify on-chain card $CORRUPT never passes" \
+    "PASS: backend"
+done
+
+# verify.sh strict-parses both cards before cmp. Identical bad cards
+# cannot pass by matching, and a bad local card fails before the
+# backend or pocketd runs.
+printf '%s\n' '{"schema": "pocket-service-card/v1",' \
+  ' "schema": "pocket-service-card/v1"}' > "$WORK_DIR/dup-card.json"
+printf 'not json at all\n' > "$WORK_DIR/not-json-card.json"
+python3 - "$WORK_DIR/nul-card.json" "$WORK_DIR/invalid-card.json" <<'PYEOF'
+import sys
+from pathlib import Path
+
+Path(sys.argv[1]).write_bytes(b'{"schema": "x\x00"}\n')
+Path(sys.argv[2]).write_bytes(b'{"schema": "x\xff"}\n')
+PYEOF
+for BAD_CARD in dup-card not-json-card nul-card invalid-card; do
+  CARD_FILE="$WORK_DIR/$BAD_CARD.json" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify local $BAD_CARD fails" 1 $?
+  check_output_contains "verify local $BAD_CARD named as local card" \
+    "local card"
+  check_output_not_contains "verify local $BAD_CARD never passes" \
+    "PASS: backend"
+done
+for VERIFY_MODE in card-duplicate card-not-json; do
+  FAKE_VERIFY_MODE="$VERIFY_MODE" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify $VERIFY_MODE fails" 1 $?
+  check_output_contains "verify $VERIFY_MODE named as on-chain card" \
+    "on-chain card"
+  check_output_not_contains "verify $VERIFY_MODE never passes" \
+    "PASS: backend"
+done
+
+# verify.sh SERVICE_NAME follows the register rules, and PORT
+# refuses leading zeros like every other numeric field.
+for BAD_NAME in "-Text Fingerprint" " Text Fingerprint" \
+  "Text Fingerprint " "Text Fingerprint!"; do
+  SERVICE_NAME="$BAD_NAME" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify SERVICE_NAME '$BAD_NAME' fails" 1 $?
+  check_output_contains "verify bad SERVICE_NAME named" "SERVICE_NAME"
+done
+LONG_NAME="$(printf '%170s' '' | tr ' ' 'a')"
+SERVICE_NAME="$LONG_NAME" \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify overlong SERVICE_NAME fails" 1 $?
+for BAD_PORT in 00 01 08080; do
+  PORT="$BAD_PORT" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify PORT=$BAD_PORT fails" 1 $?
+  check_output_contains "verify PORT=$BAD_PORT leading zeros named" \
+    "leading zeros"
+done
+
+# Dry-run unsigned transaction: exactly one matching MsgAddService,
+# checked before the artifact is moved into place, and every failure
+# deletes the artifact, stale ones included.
+for UNSIGNED_MODE in wrong-service wrong-name wrong-units wrong-type \
+  empty-messages two-messages duplicate-keys fail; do
+  mkdir -p build
+  printf 'stale artifact\n' > build/unsigned-tx.json
+  NETWORK_ARG=beta run_register env DRY_RUN=1 \
+    FAKE_UNSIGNED_MODE="$UNSIGNED_MODE" >"$WORK_DIR/exit.txt"
+  check "dry run unsigned $UNSIGNED_MODE refused" \
+    1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "dry run unsigned $UNSIGNED_MODE broadcast nothing"
+  if [ ! -e build/unsigned-tx.json ]; then
+    echo "ok: dry run unsigned $UNSIGNED_MODE deleted the artifact"
+  else
+    echo "FAIL: dry run unsigned $UNSIGNED_MODE left an artifact"
+    FAILURES=$((FAILURES + 1))
+  fi
+done
+NETWORK_ARG=beta run_register env DRY_RUN=1 >"$WORK_DIR/exit.txt"
+check "dry run unsigned matching message succeeds" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+if grep -Fq '"service_id": "text-fingerprint-test-reader"' \
+    build/unsigned-tx.json \
+  && grep -Fq '"name": "Text Fingerprint"' build/unsigned-tx.json \
+  && grep -Fq '"compute_units_per_relay": "500"' \
+    build/unsigned-tx.json; then
+  echo "ok: dry run artifact carries the matching message"
+else
+  echo "FAIL: dry run artifact does not carry the matching message"
+  FAILURES=$((FAILURES + 1))
+fi
+rm -f build/unsigned-tx.json
+
+# Percent-encoded placeholders and your-domain under any top level
+# domain refuse in make-card and in the register card gate.
+for ENCODED_URL in \
+  "https://docs.fingerprint-docs.dev/%79our-domain.com/docs" \
+  "https://docs.fingerprint-docs.dev/%2579our-domain.org/docs" \
+  "https://docs.fingerprint-docs.dev/%252579our-domain.net/docs" \
+  "https://docs.fingerprint-docs.dev/replace%2dwith-yours" \
+  "https://docs.your-domain.org/docs" \
+  "https://docs.your-domain.io/docs" \
+  "https://your-domain.dev/docs"; do
+  check "make-card refuses encoded or your-domain URL $ENCODED_URL" 2 \
+    "$(make_card_exit "$ENCODED_URL" "$GOOD_SPEC" \
+      "$GOOD_OPERATOR" "2026-12-11")"
+done
+for CARD_MODE in encoded-placeholder double-encoded-placeholder \
+  triple-encoded-placeholder your-domain-org-docs schema-missing \
+  schema-wrong rpc-types-missing rpc-types-empty rpc-types-wrong \
+  description-missing access-missing results-missing \
+  serving-backend-missing implementations-empty min-ram-missing \
+  specs-kind-wrong; do
+  make_bad_card "$CARD_MODE" "$WORK_DIR/bad-$CARD_MODE.json"
+  NETWORK_ARG=beta run_register env \
+    CARD_FILE="$WORK_DIR/bad-$CARD_MODE.json" >"$WORK_DIR/exit.txt"
+  check "card gate $CARD_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "card gate $CARD_MODE broadcast nothing"
+done
+
+# Large params travel by file, not argv. Long URLs generate a large
+# card only when ALLOW_LARGE_CARD=1 is forwarded to make-card.
+NETWORK_ARG=beta run_register env FAKE_PARAMS_MODE=large \
+  >"$WORK_DIR/exit.txt"
+check "large params registration succeeds" 0 "$(cat "$WORK_DIR/exit.txt")"
+LONG_PATH="$(python3 -c 'print("a" * 1500)')"
+NETWORK_ARG=beta run_register env DRY_RUN=1 ALLOW_LARGE_CARD=1 \
+  CARD_FILE="$WORK_DIR/long-card.json" \
+  DOCS_URL="https://docs.fingerprint-docs.dev/$LONG_PATH" \
+  SPEC_URL="https://docs.fingerprint-docs.dev/$LONG_PATH/openapi.json" \
+  OPERATOR_DOCS_URL="https://docs.fingerprint-docs.dev/$LONG_PATH/operators" \
+  >"$WORK_DIR/exit.txt"
+check "long URLs with ALLOW_LARGE_CARD generate and dry run" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "long URL dry run broadcast nothing"
+rm -f build/unsigned-tx.json
+NETWORK_ARG=beta run_register env DRY_RUN=1 \
+  CARD_FILE="$WORK_DIR/long-card-refused.json" \
+  DOCS_URL="https://docs.fingerprint-docs.dev/$LONG_PATH" \
+  SPEC_URL="https://docs.fingerprint-docs.dev/$LONG_PATH/openapi.json" \
+  OPERATOR_DOCS_URL="https://docs.fingerprint-docs.dev/$LONG_PATH/operators" \
+  >"$WORK_DIR/exit.txt"
+check "long URLs without ALLOW_LARGE_CARD refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "long URL refusal broadcast nothing"
+
+# The gated card is copied to a private temporary file. Mutating the
+# original after validation cannot change what is broadcast.
+cp "$WORK_DIR/card.json" "$WORK_DIR/mutate-card.json"
+NETWORK_ARG=beta run_register env \
+  CARD_FILE="$WORK_DIR/mutate-card.json" \
+  FAKE_MUTATE_CARD_FILE="$WORK_DIR/mutate-card.json" \
+  >"$WORK_DIR/exit.txt"
+check "card mutated after the gate still registers the gated copy" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+if grep -q -- "--card-file=$WORK_DIR/mutate-card.json" "$FAKE_LOG"; then
+  echo "FAIL: broadcast used the original card path, not the gated copy"
+  FAILURES=$((FAILURES + 1))
+else
+  echo "ok: broadcast used the private gated card copy"
+fi
+if grep -Fq "mutated after the gate" "$WORK_DIR/mutate-card.json"; then
+  echo "ok: mutation really happened after the gate"
+else
+  echo "FAIL: mutation hook never ran"
+  FAILURES=$((FAILURES + 1))
+fi
+
+# Deploy placeholder check: actual tokens only, public endpoints
+# only, supplier-keys validated, stale environment values refused.
+make_substituted_deploy() {
+  # make_substituted_deploy <dir> <service-id> <hostname>
+  mkdir -p "$1"
+  cp examples/deploy/* "$1/"
+  python3 - "$1" "$2" "$3" <<'PYEOF'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+replacements = {
+    "REPLACE_WITH_YOUR_SERVICE_ID": sys.argv[2],
+    "REPLACE_WITH_OWNER_ADDRESS": (
+        "pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp"
+    ),
+    "REPLACE_WITH_OPERATOR_ADDRESS": (
+        "pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc"
+    ),
+    "relay.example.org": sys.argv[3],
+}
+for path in root.iterdir():
+    if path.name == "supplier-keys.example.yaml":
+        continue
+    text = path.read_text(encoding="utf-8")
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+    path.write_text(text, encoding="utf-8")
+PYEOF
+}
+run_deploy_check() {
+  # run_deploy_check <dir> [env assignments...]
+  DEPLOY_CHECK_DIR="$1"
+  shift
+  env -u SERVICE_ID -u OWNER_ADDRESS -u OPERATOR_ADDRESS \
+    -u RELAY_HOSTNAME "$@" "$DEPLOY_CHECK_DIR/check-placeholders.sh"
+}
+DEPLOY2_DIR="$WORK_DIR/deploy-check-2"
+make_substituted_deploy "$DEPLOY2_DIR" replacement-reader \
+  relay.replacement.dev
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check passes replacement-reader and relay.replacement.dev" \
+  0 $?
+check_output_contains "deploy replacement values print no placeholders" \
+  "no placeholders left"
+run_deploy_check "$DEPLOY2_DIR" SERVICE_ID=replacement-reader \
+  OWNER_ADDRESS=pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp \
+  OPERATOR_ADDRESS=pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc \
+  RELAY_HOSTNAME=relay.replacement.dev >"$WORK_DIR/out.txt" 2>&1
+check "deploy check passes matching environment values" 0 $?
+for STALE_ASSIGNMENT in SERVICE_ID=other-service \
+  OWNER_ADDRESS=pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc \
+  OPERATOR_ADDRESS=pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp \
+  RELAY_HOSTNAME=relay.other.dev; do
+  run_deploy_check "$DEPLOY2_DIR" "$STALE_ASSIGNMENT" \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "deploy check refuses stale $STALE_ASSIGNMENT" 1 $?
+  check_output_contains "deploy stale refusal names the stale value" \
+    "stale value"
+done
+for BAD_HOST in localhost relay.localhost relay.foo.arpa \
+  relay.foo.alt relay.foo.internal relay.foo.local 127.0.0.1 \
+  relay.your-domain.org; do
+  make_substituted_deploy "$DEPLOY2_DIR" replacement-reader "$BAD_HOST"
+  run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+  check "deploy check refuses endpoint $BAD_HOST" 1 $?
+  check_output_not_contains "deploy endpoint $BAD_HOST never passes" \
+    "no placeholders left"
+done
+make_substituted_deploy "$DEPLOY2_DIR" replacement-reader \
+  relay.replacement.dev
+printf 'keys:\n  - "%s"\n' \
+  "$(printf '%64s' '' | tr ' ' 'a')" > "$DEPLOY2_DIR/supplier-keys.yaml"
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check passes a valid supplier-keys.yaml" 0 $?
+printf 'keys:\n  - "REPLACE_WITH_OPERATOR_PRIVATE_KEY_64_HEX"\n' \
+  > "$DEPLOY2_DIR/supplier-keys.yaml"
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses placeholder supplier key" 1 $?
+printf 'keys:\n  - "not-a-key"\n' > "$DEPLOY2_DIR/supplier-keys.yaml"
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses malformed supplier key" 1 $?
+check_output_contains "deploy malformed supplier key named" \
+  "supplier-keys.yaml"
+printf 'keys: []\n' > "$DEPLOY2_DIR/supplier-keys.yaml"
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses empty supplier keys" 1 $?
+rm -f "$DEPLOY2_DIR/supplier-keys.yaml"
+cp "$DEPLOY2_DIR/Caddyfile.example" "$DEPLOY2_DIR/Caddyfile"
+run_deploy_check "$DEPLOY2_DIR" \
+  RELAY_HOSTNAME=relay.replacement.dev >"$WORK_DIR/out.txt" 2>&1
+check "deploy check passes a matching real Caddyfile" 0 $?
+python3 - "$DEPLOY2_DIR/Caddyfile" <<'PYEOF'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+path.write_text(
+    path.read_text(encoding="utf-8").replace(
+        "relay.replacement.dev", "relay.stale.dev"
+    ),
+    encoding="utf-8",
+)
+PYEOF
+run_deploy_check "$DEPLOY2_DIR" \
+  RELAY_HOSTNAME=relay.replacement.dev >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses stale hostname in real Caddyfile" 1 $?
+check_output_contains "deploy stale Caddyfile named" "Caddyfile"
+python3 - "$DEPLOY2_DIR/Caddyfile" <<'PYEOF'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+path.write_text(
+    path.read_text(encoding="utf-8").replace(
+        "relay.stale.dev", "relay.example.org"
+    ),
+    encoding="utf-8",
+)
+PYEOF
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses placeholder in real Caddyfile" 1 $?
+rm -f "$DEPLOY2_DIR/Caddyfile"
+python3 - "$DEPLOY2_DIR/redis.conf" <<'PYEOF'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+path.write_bytes(path.read_bytes() + b"\xff\n")
+PYEOF
+run_deploy_check "$DEPLOY2_DIR" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check invalid UTF-8 fails closed" 2 $?
+check_output_contains "deploy invalid UTF-8 named" "not strict UTF-8"
+
+# Every deploy header points at the Part 8 preparation and the exact
+# start directory. Stake headers cover both networks.
+for DEPLOY_FILE in Caddyfile.example app_stake_config.yaml \
+  docker-compose.yaml miner.yaml pocket-ap.yaml redis.conf \
+  relayer.yaml sage-service.yaml supplier-keys.example.yaml \
+  supplier_stake_config.yaml; do
+  if grep -Fq "README Part 8 preparation" \
+      "examples/deploy/$DEPLOY_FILE" \
+    && grep -Fq "OWNER_ADDRESS" "examples/deploy/$DEPLOY_FILE" \
+    && grep -Fq "OPERATOR_ADDRESS" "examples/deploy/$DEPLOY_FILE" \
+    && grep -Fq "RELAY_HOSTNAME" "examples/deploy/$DEPLOY_FILE" \
+    && grep -Fq "examples/deploy" "examples/deploy/$DEPLOY_FILE"; then
+    echo "ok: deploy header $DEPLOY_FILE points at Part 8 preparation"
+  else
+    echo "FAIL: deploy header $DEPLOY_FILE misses Part 8 preparation"
+    FAILURES=$((FAILURES + 1))
+  fi
+done
+if grep -Fq "placeholder check" examples/deploy/docker-compose.yaml \
+  && grep -Fq "Start from examples/deploy exactly" \
+    examples/deploy/docker-compose.yaml; then
+  echo "ok: compose header covers placeholder check and start directory"
+else
+  echo "FAIL: compose header misses placeholder check or start directory"
+  FAILURES=$((FAILURES + 1))
+fi
+for STAKE_FILE in app_stake_config.yaml supplier_stake_config.yaml; do
+  if grep -Fq -- "--network=beta" "examples/deploy/$STAKE_FILE" \
+    && grep -Fq -- "--network=main" "examples/deploy/$STAKE_FILE"; then
+    echo "ok: stake header $STAKE_FILE covers both networks"
+  else
+    echo "FAIL: stake header $STAKE_FILE is not network-neutral"
+    FAILURES=$((FAILURES + 1))
+  fi
+done
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES script test(s) failed"

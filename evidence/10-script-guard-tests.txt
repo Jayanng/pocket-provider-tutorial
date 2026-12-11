@@ -1,6 +1,6 @@
 # Evidence 10: register, verify, make-card, check-api-name, and deploy guard tests
 
-The full script guard suite against fake pocketd binaries, so nothing broadcasts. Every fake JSON response is pretty-printed across multiple lines, the shape real pocketd uses for query output. It covers pretty-printed balance registration and paginated dry run, duplicate JSON key refusal on every surface, CRLF NotFound refusal, stderr-on-success refusal, sole-result NotFound classification, strict transaction polling, fail-closed safety switches, keyring allowlist, gas price cap, card gate defects, make-card placeholder refusal and output safety, balance pagination totals and page keys, bech32 checksum checks, update repricing guard, broadcast recovery, dry-run symlink refusal, verify under PYTHONOPTIMIZE, verify preflight parity, cross-tool rule alignment, the exact README preparation block simulation, deploy placeholder checks, and check-api-name pagination.
+The full script guard suite against fake pocketd binaries, so nothing broadcasts. Every fake JSON response is pretty-printed across multiple lines, the shape real pocketd uses for query output. It covers pretty-printed balance registration and paginated dry run, duplicate JSON key refusal on every surface, NUL and invalid UTF-8 pocketd bytes refusal on every surface, CRLF NotFound refusal, stderr-on-success refusal, sole-result NotFound classification, strict transaction polling, fail-closed safety switches, keyring allowlist, gas price cap, card gate defects including schema and rpc types, percent-encoded placeholders and your-domain under any top level domain, make-card placeholder refusal and output safety, balance pagination totals and page keys, bech32 checksum checks, update repricing guard, broadcast recovery, dry-run unsigned transaction validation and symlink refusal, verify strict card parsing, verify under PYTHONOPTIMIZE, verify preflight parity including SERVICE_NAME rules and PORT leading zeros, cross-tool rule alignment, the exact README preparation block including stale rerun refusal, replacement values, bech32 checksum, owner-equals-operator, arpa and alt refusal, and hostname lowercasing, the exact Beta conversion and copy guard blocks, strict README embedded parsers, deploy placeholder checks including Caddyfile and supplier-keys.yaml, deploy header claims, and check-api-name pagination and invalid UTF-8 exit 2.
 
 ## Script tests
 
@@ -570,6 +570,233 @@ ok: localhost refusal changed no deployment file
 ok: README preparation block accepts valid variables
 ok: valid preparation prints no placeholders left
 ok: valid preparation substituted hostname and service ID
+ok: preparation rerun with same values succeeds
+ok: same-value rerun prints success
+ok: preparation rerun with changed values refuses
+ok: changed rerun names stale values
+ok: changed rerun prints no success line
+ok: changed rerun changed no deployment file
+ok: preparation accepts replacement values and uppercase host
+ok: hostname lowercased and replacement values substituted
+ok: preparation refuses bad-checksum
+ok: preparation bad-checksum no success
+ok: preparation refuses owner-equals-operator
+ok: preparation owner-equals-operator no success
+ok: preparation refuses arpa
+ok: preparation arpa no success
+ok: preparation refuses alt
+ok: preparation alt no success
+ok: README Beta blocks extracted exactly
+ok: Beta copy guard copies when absent
+ok: Beta copy guard refuses existing copy
+ok: Beta copy refusal names existing directory
+ok: Beta copy guard never nested a second deploy directory
+ok: Beta conversion succeeds on prepared files
+ok: Beta conversion shows beta network
+ok: Beta conversion refuses placeholder drift
+ok: Beta conversion refuses chain-spacing drift
+ok: Beta conversion refuses block-spacing drift
+readme parsers strict
+ok: README embedded parsers refuse duplicate keys
+ok: show-service nul refused
+ok: show-service nul broadcast nothing
+ok: params nul refused
+ok: params nul broadcast nothing
+ok: balance nul refused
+ok: balance nul broadcast nothing
+ok: unsigned tx nul refused
+ok: unsigned tx nul broadcast nothing
+ok: unsigned tx nul deleted the artifact
+ok: broadcast nul refused
+ok: broadcast nul warns against blind retry
+ok: broadcast nul never polled query tx
+ok: query tx nul never commits
+ok: query tx nul prints no commitment
+ok: check-api-name nul exits 2
+ok: check-api-name nul shows no traceback
+ok: check-api-name nul never reports free
+ok: verify show-service nul fails
+ok: verify show-service nul never passes
+ok: verify on-chain card nul fails
+ok: verify on-chain card nul never passes
+ok: show-service invalid-utf8 refused
+ok: show-service invalid-utf8 broadcast nothing
+ok: params invalid-utf8 refused
+ok: params invalid-utf8 broadcast nothing
+ok: balance invalid-utf8 refused
+ok: balance invalid-utf8 broadcast nothing
+ok: unsigned tx invalid-utf8 refused
+ok: unsigned tx invalid-utf8 broadcast nothing
+ok: unsigned tx invalid-utf8 deleted the artifact
+ok: broadcast invalid-utf8 refused
+ok: broadcast invalid-utf8 warns against blind retry
+ok: broadcast invalid-utf8 never polled query tx
+ok: query tx invalid-utf8 never commits
+ok: query tx invalid-utf8 prints no commitment
+ok: check-api-name invalid-utf8 exits 2
+ok: check-api-name invalid-utf8 shows no traceback
+ok: check-api-name invalid-utf8 never reports free
+ok: verify show-service invalid-utf8 fails
+ok: verify show-service invalid-utf8 never passes
+ok: verify on-chain card invalid-utf8 fails
+ok: verify on-chain card invalid-utf8 never passes
+ok: verify local dup-card fails
+ok: verify local dup-card named as local card
+ok: verify local dup-card never passes
+ok: verify local not-json-card fails
+ok: verify local not-json-card named as local card
+ok: verify local not-json-card never passes
+ok: verify local nul-card fails
+ok: verify local nul-card named as local card
+ok: verify local nul-card never passes
+ok: verify local invalid-card fails
+ok: verify local invalid-card named as local card
+ok: verify local invalid-card never passes
+ok: verify card-duplicate fails
+ok: verify card-duplicate named as on-chain card
+ok: verify card-duplicate never passes
+ok: verify card-not-json fails
+ok: verify card-not-json named as on-chain card
+ok: verify card-not-json never passes
+ok: verify SERVICE_NAME '-Text Fingerprint' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME ' Text Fingerprint' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME 'Text Fingerprint ' fails
+ok: verify bad SERVICE_NAME named
+ok: verify SERVICE_NAME 'Text Fingerprint!' fails
+ok: verify bad SERVICE_NAME named
+ok: verify overlong SERVICE_NAME fails
+ok: verify PORT=00 fails
+ok: verify PORT=00 leading zeros named
+ok: verify PORT=01 fails
+ok: verify PORT=01 leading zeros named
+ok: verify PORT=08080 fails
+ok: verify PORT=08080 leading zeros named
+ok: dry run unsigned wrong-service refused
+ok: dry run unsigned wrong-service broadcast nothing
+ok: dry run unsigned wrong-service deleted the artifact
+ok: dry run unsigned wrong-name refused
+ok: dry run unsigned wrong-name broadcast nothing
+ok: dry run unsigned wrong-name deleted the artifact
+ok: dry run unsigned wrong-units refused
+ok: dry run unsigned wrong-units broadcast nothing
+ok: dry run unsigned wrong-units deleted the artifact
+ok: dry run unsigned wrong-type refused
+ok: dry run unsigned wrong-type broadcast nothing
+ok: dry run unsigned wrong-type deleted the artifact
+ok: dry run unsigned empty-messages refused
+ok: dry run unsigned empty-messages broadcast nothing
+ok: dry run unsigned empty-messages deleted the artifact
+ok: dry run unsigned two-messages refused
+ok: dry run unsigned two-messages broadcast nothing
+ok: dry run unsigned two-messages deleted the artifact
+ok: dry run unsigned duplicate-keys refused
+ok: dry run unsigned duplicate-keys broadcast nothing
+ok: dry run unsigned duplicate-keys deleted the artifact
+ok: dry run unsigned fail refused
+ok: dry run unsigned fail broadcast nothing
+ok: dry run unsigned fail deleted the artifact
+ok: dry run unsigned matching message succeeds
+ok: dry run artifact carries the matching message
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%79our-domain.com/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%2579our-domain.org/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/%252579our-domain.net/docs
+ok: make-card refuses encoded or your-domain URL https://docs.fingerprint-docs.dev/replace%2dwith-yours
+ok: make-card refuses encoded or your-domain URL https://docs.your-domain.org/docs
+ok: make-card refuses encoded or your-domain URL https://docs.your-domain.io/docs
+ok: make-card refuses encoded or your-domain URL https://your-domain.dev/docs
+ok: card gate encoded-placeholder refused
+ok: card gate encoded-placeholder broadcast nothing
+ok: card gate double-encoded-placeholder refused
+ok: card gate double-encoded-placeholder broadcast nothing
+ok: card gate triple-encoded-placeholder refused
+ok: card gate triple-encoded-placeholder broadcast nothing
+ok: card gate your-domain-org-docs refused
+ok: card gate your-domain-org-docs broadcast nothing
+ok: card gate schema-missing refused
+ok: card gate schema-missing broadcast nothing
+ok: card gate schema-wrong refused
+ok: card gate schema-wrong broadcast nothing
+ok: card gate rpc-types-missing refused
+ok: card gate rpc-types-missing broadcast nothing
+ok: card gate rpc-types-empty refused
+ok: card gate rpc-types-empty broadcast nothing
+ok: card gate rpc-types-wrong refused
+ok: card gate rpc-types-wrong broadcast nothing
+ok: card gate description-missing refused
+ok: card gate description-missing broadcast nothing
+ok: card gate access-missing refused
+ok: card gate access-missing broadcast nothing
+ok: card gate results-missing refused
+ok: card gate results-missing broadcast nothing
+ok: card gate serving-backend-missing refused
+ok: card gate serving-backend-missing broadcast nothing
+ok: card gate implementations-empty refused
+ok: card gate implementations-empty broadcast nothing
+ok: card gate min-ram-missing refused
+ok: card gate min-ram-missing broadcast nothing
+ok: card gate specs-kind-wrong refused
+ok: card gate specs-kind-wrong broadcast nothing
+ok: large params registration succeeds
+ok: long URLs with ALLOW_LARGE_CARD generate and dry run
+ok: long URL dry run broadcast nothing
+ok: long URLs without ALLOW_LARGE_CARD refused
+ok: long URL refusal broadcast nothing
+ok: card mutated after the gate still registers the gated copy
+ok: broadcast used the private gated card copy
+ok: mutation really happened after the gate
+ok: deploy check passes replacement-reader and relay.replacement.dev
+ok: deploy replacement values print no placeholders
+ok: deploy check passes matching environment values
+ok: deploy check refuses stale SERVICE_ID=other-service
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale OWNER_ADDRESS=pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale OPERATOR_ADDRESS=pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses stale RELAY_HOSTNAME=relay.other.dev
+ok: deploy stale refusal names the stale value
+ok: deploy check refuses endpoint localhost
+ok: deploy endpoint localhost never passes
+ok: deploy check refuses endpoint relay.localhost
+ok: deploy endpoint relay.localhost never passes
+ok: deploy check refuses endpoint relay.foo.arpa
+ok: deploy endpoint relay.foo.arpa never passes
+ok: deploy check refuses endpoint relay.foo.alt
+ok: deploy endpoint relay.foo.alt never passes
+ok: deploy check refuses endpoint relay.foo.internal
+ok: deploy endpoint relay.foo.internal never passes
+ok: deploy check refuses endpoint relay.foo.local
+ok: deploy endpoint relay.foo.local never passes
+ok: deploy check refuses endpoint 127.0.0.1
+ok: deploy endpoint 127.0.0.1 never passes
+ok: deploy check refuses endpoint relay.your-domain.org
+ok: deploy endpoint relay.your-domain.org never passes
+ok: deploy check passes a valid supplier-keys.yaml
+ok: deploy check refuses placeholder supplier key
+ok: deploy check refuses malformed supplier key
+ok: deploy malformed supplier key named
+ok: deploy check refuses empty supplier keys
+ok: deploy check passes a matching real Caddyfile
+ok: deploy check refuses stale hostname in real Caddyfile
+ok: deploy stale Caddyfile named
+ok: deploy check refuses placeholder in real Caddyfile
+ok: deploy check invalid UTF-8 fails closed
+ok: deploy invalid UTF-8 named
+ok: deploy header Caddyfile.example points at Part 8 preparation
+ok: deploy header app_stake_config.yaml points at Part 8 preparation
+ok: deploy header docker-compose.yaml points at Part 8 preparation
+ok: deploy header miner.yaml points at Part 8 preparation
+ok: deploy header pocket-ap.yaml points at Part 8 preparation
+ok: deploy header redis.conf points at Part 8 preparation
+ok: deploy header relayer.yaml points at Part 8 preparation
+ok: deploy header sage-service.yaml points at Part 8 preparation
+ok: deploy header supplier-keys.example.yaml points at Part 8 preparation
+ok: deploy header supplier_stake_config.yaml points at Part 8 preparation
+ok: compose header covers placeholder check and start directory
+ok: stake header app_stake_config.yaml covers both networks
+ok: stake header supplier_stake_config.yaml covers both networks
 PASS: all script tests passed
 Raw stderr:
 (empty)

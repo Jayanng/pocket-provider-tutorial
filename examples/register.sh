@@ -87,15 +87,31 @@
 # NotFound line, or a NotFound for a different ID, aborts before
 # anything is broadcast.
 #
-# Output strictness is uniform for pocketd JSON query calls: stdout is
-# parsed as one whole JSON document, duplicate keys are refused, and a
-# successful query must write nothing to stderr. Pagination metadata is
-# required wherever --page-count-total is requested. Transaction, key,
-# and card-validation calls are not JSON queries and may print prompts
-# or warnings on stderr; any JSON they print is still parsed strictly.
-# The broadcast response is not the commitment authority: only a valid
-# txhash is taken from it, its code and height are ignored, and the
-# query tx result for that exact hash decides commitment.
+# Output strictness is uniform for every pocketd JSON surface, query
+# and transaction alike: stdout is captured to a file, never through
+# shell command substitution, which would silently strip NUL bytes.
+# The captured bytes must decode as strict UTF-8, carry no NUL byte,
+# and parse as one whole JSON document with duplicate keys refused.
+# A successful query must also write nothing to stderr. Pagination
+# metadata is required wherever --page-count-total is requested.
+# Params and balance pages are read from files, never passed as
+# command line arguments, so a large params document cannot hit the
+# argument length limit. The broadcast response is not the commitment
+# authority: only a valid txhash is taken from it, its code and height
+# are ignored, and the query tx result for that exact hash decides
+# commitment.
+#
+# The card gate checks the schema, rpc_types, and every required
+# section, and scans for placeholders after bounded repeated
+# percent-decoding, so an encoded placeholder or a your-domain host
+# under any top level domain is refused. The exact gated card bytes
+# are copied to a private temporary file, and validation, the update
+# comparison, the dry run, and the broadcast all use that copy, so
+# swapping the card file after the gate cannot change what is sent.
+# A dry run parses the unsigned transaction before moving it into
+# place: exactly one MsgAddService message matching this service ID,
+# name, and compute units, or the artifact is deleted and the run
+# fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -225,6 +241,39 @@ finally:
 raise SystemExit(result.returncode)
 PYEOF
 }
+
+# Every temporary file this script creates is registered here and
+# removed by one exit trap, whichever phase the script ends in. The
+# private gated card copy lives only for this run.
+SHOW_OUT=""
+SHOW_ERR=""
+SHOW_RESULT_FILE=""
+SIGNER_OUT_FILE=""
+SIGNER_ERR_FILE=""
+PRIVATE_CARD_FILE=""
+QUERY_ERR_FILE=""
+PARAMS_FILE=""
+BALANCE_PAGE_FILE=""
+BALANCE_PAGES_DIR=""
+UNSIGNED_TMP=""
+BROADCAST_OUT_FILE=""
+BROADCAST_ERR_FILE=""
+TX_OUT_FILE=""
+TX_ERR_FILE=""
+cleanup_register_temps() {
+  local temp_file
+  for temp_file in "$SHOW_OUT" "$SHOW_ERR" "$SHOW_RESULT_FILE" \
+    "$SIGNER_OUT_FILE" "$SIGNER_ERR_FILE" "$PRIVATE_CARD_FILE" \
+    "$QUERY_ERR_FILE" "$PARAMS_FILE" "$BALANCE_PAGE_FILE" \
+    "$UNSIGNED_TMP" "$BROADCAST_OUT_FILE" "$BROADCAST_ERR_FILE" \
+    "$TX_OUT_FILE" "$TX_ERR_FILE"; do
+    if [ -n "$temp_file" ]; then rm -f "$temp_file"; fi
+  done
+  if [ -n "$BALANCE_PAGES_DIR" ]; then
+    rm -rf "$BALANCE_PAGES_DIR"
+  fi
+}
+trap cleanup_register_temps EXIT
 
 SERVICE_ID="${SERVICE_ID:-}"
 SERVICE_NAME="${SERVICE_NAME:-Text Fingerprint}"
@@ -429,27 +478,45 @@ if [ ! -f "$CARD_FILE" ]; then
     echo "Generate it first with examples/make-card.py. See the README." >&2
     exit 1
   fi
-  python3 examples/make-card.py \
-    --service-id "$SERVICE_ID" \
-    --api-name "$API_NAME" \
-    --docs-url "$DOCS_URL" \
-    --spec-url "$SPEC_URL" \
-    --operator-docs-url "$OPERATOR_DOCS_URL" \
-    --output "$CARD_FILE"
+  if [ "${ALLOW_LARGE_CARD:-0}" = "1" ]; then
+    python3 examples/make-card.py \
+      --service-id "$SERVICE_ID" \
+      --api-name "$API_NAME" \
+      --docs-url "$DOCS_URL" \
+      --spec-url "$SPEC_URL" \
+      --operator-docs-url "$OPERATOR_DOCS_URL" \
+      --allow-large-card \
+      --output "$CARD_FILE"
+  else
+    python3 examples/make-card.py \
+      --service-id "$SERVICE_ID" \
+      --api-name "$API_NAME" \
+      --docs-url "$DOCS_URL" \
+      --spec-url "$SPEC_URL" \
+      --operator-docs-url "$OPERATOR_DOCS_URL" \
+      --output "$CARD_FILE"
+  fi
 fi
 
+# The gate writes the exact bytes it approved to this private copy.
+# Everything after the gate uses the copy, never the original path.
+PRIVATE_CARD_FILE="$(mktemp "${TMPDIR:-/tmp}/register-card.XXXXXX")"
+chmod 600 "$PRIVATE_CARD_FILE"
 python3 -I - "$CARD_FILE" "$SERVICE_ID" "$API_NAME" \
-  "${ALLOW_LARGE_CARD:-0}" <<'PYEOF'
+  "${ALLOW_LARGE_CARD:-0}" "$PRIVATE_CARD_FILE" <<'PYEOF'
 import datetime
 import importlib.util
 import json
+import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 card_path = Path(sys.argv[1])
 service_id, api_name = sys.argv[2], sys.argv[3]
 allow_large = sys.argv[4] == "1"
+private_card_path = Path(sys.argv[5])
 problems = []
 
 try:
@@ -473,6 +540,10 @@ def strict_object(pairs):
     return result
 
 
+if b"\x00" in raw:
+    print("Refusing: card file contains a NUL byte. "
+          "Nothing was broadcast.", file=sys.stderr)
+    raise SystemExit(1)
 try:
     text = raw.decode("utf-8")
     card = json.loads(text, object_pairs_hook=strict_object)
@@ -482,19 +553,32 @@ except (UnicodeDecodeError, ValueError) as exc:
     raise SystemExit(1)
 
 # Unreplaced placeholders must never reach a permanent registration.
-lower = text.lower()
+# Scan the raw text and its bounded repeated percent-decoded forms,
+# so single, double, or triple encoding cannot smuggle a placeholder
+# past the gate. Decoding never grows the text, and the round count
+# is capped, so a hostile card cannot make the scan loop.
 placeholder_patterns = [
     (r"__[a-z0-9_]+__", "an unreplaced __PLACEHOLDER__"),
     (r"replace_with", "a REPLACE_WITH placeholder"),
     (r"replace-with", "a replace-with placeholder"),
     (r"example\.(?:org|com|net)\b", "a reserved example host"),
-    (r"(?:[a-z0-9-]+\.)*your-domain\.com\b",
-     "the your-domain.com placeholder host"),
+    (r"your-domain\.[a-z]{2,}\b",
+     "the your-domain placeholder host under some top level domain"),
     (r"your-unique-suffix", "the tutorial placeholder suffix"),
     (r"pokt1replace", "a placeholder Pocket address"),
 ]
+scan_forms = [text.lower()]
+current_form = text
+for _ in range(5):
+    if "%" not in current_form:
+        break
+    decoded_form = unquote(current_form, errors="replace")
+    if decoded_form == current_form:
+        break
+    scan_forms.append(decoded_form.lower())
+    current_form = decoded_form
 for pattern, label in placeholder_patterns:
-    if re.search(pattern, lower):
+    if any(re.search(pattern, form) for form in scan_forms):
         problems.append(f"card still contains {label}")
 
 # Reuse the exact URL rules from make-card.py, so a hand written card
@@ -534,6 +618,45 @@ if card.get("apis") != [api_name]:
     problems.append(
         f"card apis {card.get('apis')} do not match API_NAME {api_name}"
     )
+if card.get("schema") != "pocket-service-card/v1":
+    problems.append(
+        f"card schema {card.get('schema')!r} is not "
+        "pocket-service-card/v1"
+    )
+if card.get("access") != "public":
+    problems.append(f"card access {card.get('access')!r} is not public")
+if not isinstance(card.get("description"), str) or not card.get(
+    "description"
+):
+    problems.append("card description section is missing or empty")
+if card.get("results") != "deterministic":
+    problems.append(
+        f"card results {card.get('results')!r} is not deterministic"
+    )
+rpc_types = card.get("rpc_types")
+if not isinstance(rpc_types, list) or not rpc_types:
+    problems.append("card rpc_types section is missing or empty")
+else:
+    rest_entries = [
+        entry for entry in rpc_types
+        if isinstance(entry, dict) and entry.get("type") == "REST"
+    ]
+    if len(rest_entries) != 1:
+        problems.append(
+            "card rpc_types must carry exactly one REST entry, "
+            f"found {len(rest_entries)}"
+        )
+    for index, entry in enumerate(rpc_types):
+        if not isinstance(entry, dict):
+            problems.append(f"card rpc_types[{index}] is not an object")
+            continue
+        for field in ("backend_hint", "intent", "notes"):
+            if not isinstance(entry.get(field), str) or not entry.get(
+                field
+            ):
+                problems.append(
+                    f"card rpc_types[{index}].{field} is missing"
+                )
 check_url("docs", card.get("docs"))
 specs = card.get("specs")
 if not isinstance(specs, list) or not specs:
@@ -548,11 +671,37 @@ else:
                 f"card specs[{index}].api {entry.get('api')!r} does "
                 f"not match API_NAME {api_name}"
             )
+        if entry.get("kind") != "openapi":
+            problems.append(
+                f"card specs[{index}].kind {entry.get('kind')!r} is "
+                "not openapi"
+            )
         check_url(f"specs[{index}].url", entry.get("url"))
 serving = card.get("serving")
 if not isinstance(serving, dict):
     problems.append("card serving section is missing")
     serving = {}
+for field in ("backend", "notes"):
+    if not isinstance(serving.get(field), str) or not serving.get(field):
+        problems.append(f"card serving.{field} section is missing")
+implementations = serving.get("implementations")
+if (
+    not isinstance(implementations, list)
+    or not implementations
+    or not all(
+        isinstance(entry, str) and entry for entry in implementations
+    )
+):
+    problems.append(
+        "card serving.implementations section is missing or empty"
+    )
+for field in ("min_disk_gb", "min_ram_gb"):
+    value = serving.get(field)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+        or value <= 0:
+        problems.append(
+            f"card serving.{field} section is missing or not positive"
+        )
 check_url("serving.docs", serving.get("docs"))
 probes = serving.get("healthcheck")
 if not isinstance(probes, list):
@@ -607,24 +756,70 @@ if problems:
         print(f"Refusing: {problem}. Nothing was broadcast.",
               file=sys.stderr)
     raise SystemExit(1)
+# Copy the exact gated bytes to the private temporary file. From
+# here on, validation, comparison, dry run, and broadcast all read
+# the copy, so replacing the original card file after this gate
+# cannot change what is registered.
+try:
+    fd = os.open(
+        private_card_path, os.O_WRONLY | os.O_TRUNC, 0o600
+    )
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(raw)
+except OSError as exc:
+    print(
+        f"Refusing: could not copy the gated card to a private "
+        f"temporary file: {exc}. Nothing was broadcast.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
 print(f"card identity ok: {service_id}, api {api_name}, "
       f"{len(raw)} bytes")
 PYEOF
 
 run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
-  "$POCKETD_BIN" tx service validate-card "$CARD_FILE"
+  "$POCKETD_BIN" tx service validate-card "$PRIVATE_CARD_FILE"
 
+SIGNER_OUT_FILE="$(mktemp "${TMPDIR:-/tmp}/register-signer-out.XXXXXX")"
+SIGNER_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-signer-err.XXXXXX")"
 if [ -n "${POCKETD_HOME:-}" ]; then
-  SIGNER_ADDRESS="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+  run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" keys show "$KEY" -a \
-    --keyring-backend="$KEYRING_BACKEND" --home="$POCKETD_HOME")"
+    --keyring-backend="$KEYRING_BACKEND" --home="$POCKETD_HOME" \
+    >"$SIGNER_OUT_FILE" 2>"$SIGNER_ERR_FILE"
 else
-  SIGNER_ADDRESS="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+  run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" keys show "$KEY" -a \
-    --keyring-backend="$KEYRING_BACKEND")"
+    --keyring-backend="$KEYRING_BACKEND" \
+    >"$SIGNER_OUT_FILE" 2>"$SIGNER_ERR_FILE"
 fi
-python3 -I - "$SIGNER_ADDRESS" <<'PYEOF'
+if [ -s "$SIGNER_ERR_FILE" ]; then
+  cat "$SIGNER_ERR_FILE" >&2
+fi
+SIGNER_ADDRESS="$(python3 -I - "$SIGNER_OUT_FILE" <<'PYEOF'
 import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw:
+    print(
+        "Refusing: pocketd keys show output contains a NUL byte. "
+        "Nothing was broadcast.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+try:
+    address = raw.decode("utf-8")
+except UnicodeDecodeError as exc:
+    print(
+        f"Refusing: pocketd keys show output is not strict UTF-8 "
+        f"({exc}). Nothing was broadcast.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+# One address, allowing only a final newline.
+if address.endswith("\n"):
+    address = address[:-1]
 
 CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
@@ -668,15 +863,17 @@ def valid_pokt_address(address):
     ) == 0
 
 
-if not valid_pokt_address(sys.argv[1]):
+if not valid_pokt_address(address):
     print(
         "Refusing: pocketd returned an unexpected signer address "
-        f"{sys.argv[1]!r}; it is not a valid pokt bech32 address "
+        f"{address!r}; it is not a valid pokt bech32 address "
         "with a correct checksum. Nothing was broadcast.",
         file=sys.stderr,
     )
     raise SystemExit(1)
+print(address)
 PYEOF
+)"
 echo "signer: $KEY ($SIGNER_ADDRESS) on $NETWORK via $KEYRING_BACKEND keyring"
 
 # Refuse a taken ID unless this is an owner update the caller asked for.
@@ -685,15 +882,6 @@ echo "signer: $KEY ($SIGNER_ADDRESS) on $NETWORK via $KEYRING_BACKEND keyring"
 # this ID, taken only on a
 # well formed record for this exact ID, abort on everything else. An RPC
 # outage must never read as a free ID.
-SHOW_OUT=""
-SHOW_ERR=""
-SHOW_RESULT_FILE=""
-cleanup_show_files() {
-  if [ -n "$SHOW_OUT" ]; then rm -f "$SHOW_OUT"; fi
-  if [ -n "$SHOW_ERR" ]; then rm -f "$SHOW_ERR"; fi
-  if [ -n "$SHOW_RESULT_FILE" ]; then rm -f "$SHOW_RESULT_FILE"; fi
-}
-trap cleanup_show_files EXIT
 SHOW_OUT="$(mktemp "${TMPDIR:-/tmp}/register-show-out.XXXXXX")"
 SHOW_ERR="$(mktemp "${TMPDIR:-/tmp}/register-show-err.XXXXXX")"
 SHOW_RESULT_FILE="$(mktemp "${TMPDIR:-/tmp}/register-show-result.XXXXXX")"
@@ -710,17 +898,6 @@ import re
 import sys
 
 status = int(sys.argv[1])
-# newline="" disables universal-newline translation, so a CRLF
-# terminated NotFound line stays CRLF and is refused below instead
-# of being silently normalised into the documented LF shape.
-with open(
-    sys.argv[2], encoding="utf-8", errors="replace", newline=""
-) as handle:
-    stdout = handle.read()
-with open(
-    sys.argv[3], encoding="utf-8", errors="replace", newline=""
-) as handle:
-    stderr = handle.read()
 service_id = sys.argv[4]
 network = sys.argv[5]
 
@@ -733,6 +910,26 @@ def refuse(reason):
         file=sys.stderr,
     )
     raise SystemExit(1)
+
+
+# Read the captured bytes strictly. Shell command substitution would
+# strip NUL bytes and lenient decoding would replace invalid UTF-8,
+# either of which could turn corrupt output into a passing record or
+# a free ID. No newline translation happens on bytes, so a CRLF
+# terminated NotFound line stays CRLF and is refused below.
+from pathlib import Path
+
+streams = {}
+for label, path in (("stdout", sys.argv[2]), ("stderr", sys.argv[3])):
+    raw = Path(path).read_bytes()
+    if b"\x00" in raw:
+        refuse(f"show-service {label} contains a NUL byte")
+    try:
+        streams[label] = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        refuse(f"show-service {label} is not strict UTF-8 ({exc})")
+stdout = streams["stdout"]
+stderr = streams["stderr"]
 
 
 # The exact live error shape, verified against Beta. Free requires
@@ -882,11 +1079,6 @@ IS_UPDATE=0
 case "$SHOW_STATE" in
   free)
     echo "service ID $SERVICE_ID is free on $NETWORK"
-    cleanup_show_files
-    SHOW_OUT=""
-    SHOW_ERR=""
-    SHOW_RESULT_FILE=""
-    trap - EXIT
     ;;
   existing)
     OWNER_ADDRESS="$(read_show_field owner)"
@@ -906,7 +1098,7 @@ case "$SHOW_STATE" in
     # Repricing guard: show exactly what changes before anything is
     # signed, so a stale name, price, or card cannot slip through.
     python3 -I - "$SHOW_RESULT_FILE" "$SERVICE_NAME" "$COMPUTE_UNITS" \
-      "$CARD_FILE" <<'PYEOF'
+      "$PRIVATE_CARD_FILE" <<'PYEOF'
 import base64
 import hashlib
 import json
@@ -979,11 +1171,6 @@ PYEOF
         exit 1
       fi
     fi
-    cleanup_show_files
-    SHOW_OUT=""
-    SHOW_ERR=""
-    SHOW_RESULT_FILE=""
-    trap - EXIT
     ;;
   *)
     echo "Refusing: unexpected result from the existing-service check." >&2
@@ -997,14 +1184,16 @@ esac
 # require only the documented 1 POKT gas buffer. Malformed params or
 # balance output fails closed.
 QUERY_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-query-err.XXXXXX")"
-BALANCE_PAGES_FILE="$(mktemp "${TMPDIR:-/tmp}/register-balances.XXXXXX")"
-cleanup_balance_files() {
-  rm -f "$QUERY_ERR_FILE" "$BALANCE_PAGES_FILE"
-}
-trap cleanup_balance_files EXIT
-if ! PARAMS_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+PARAMS_FILE="$(mktemp "${TMPDIR:-/tmp}/register-params.XXXXXX")"
+BALANCE_PAGE_FILE="$(mktemp "${TMPDIR:-/tmp}/register-balance-page.XXXXXX")"
+BALANCE_PAGES_DIR="$(mktemp -d "${TMPDIR:-/tmp}/register-balances.XXXXXX")"
+# Params stdout goes to a file and is read from that file below. It
+# never travels through shell substitution, which strips NUL bytes,
+# and never through a command line argument, which a large params
+# document would overflow.
+if ! run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service params "$@" -o json \
-  2>"$QUERY_ERR_FILE")"; then
+  >"$PARAMS_FILE" 2>"$QUERY_ERR_FILE"; then
   cat "$QUERY_ERR_FILE" >&2
   echo "Refusing: could not query service params on $NETWORK." >&2
   echo "Nothing was broadcast." >&2
@@ -1031,20 +1220,21 @@ while :; do
     exit 1
   fi
   if [ -n "$PAGE_KEY" ]; then
-    if ! BALANCE_PAGE_JSON="$(run_with_timeout \
+    if ! run_with_timeout \
       "$POCKETD_TIMEOUT_SECONDS" "$POCKETD_BIN" query bank balances \
       "$SIGNER_ADDRESS" "$@" --page-limit=1000 --page-count-total \
-      --page-key="$PAGE_KEY" -o json 2>"$QUERY_ERR_FILE")"; then
+      --page-key="$PAGE_KEY" -o json \
+      >"$BALANCE_PAGE_FILE" 2>"$QUERY_ERR_FILE"; then
       cat "$QUERY_ERR_FILE" >&2
       echo "Refusing: could not query the signer balance on $NETWORK." >&2
       echo "Nothing was broadcast." >&2
       exit 1
     fi
   else
-    if ! BALANCE_PAGE_JSON="$(run_with_timeout \
+    if ! run_with_timeout \
       "$POCKETD_TIMEOUT_SECONDS" "$POCKETD_BIN" query bank balances \
       "$SIGNER_ADDRESS" "$@" --page-limit=1000 --page-count-total \
-      -o json 2>"$QUERY_ERR_FILE")"; then
+      -o json >"$BALANCE_PAGE_FILE" 2>"$QUERY_ERR_FILE"; then
       cat "$QUERY_ERR_FILE" >&2
       echo "Refusing: could not query the signer balance on $NETWORK." >&2
       echo "Nothing was broadcast." >&2
@@ -1057,27 +1247,22 @@ while :; do
     echo "stderr. Nothing was broadcast." >&2
     exit 1
   fi
-  # Real pocketd pretty-prints this JSON across many lines. Store each
-  # page as one JSON-encoded string per line, so page boundaries stay
-  # unambiguous however the document itself is formatted. The final
-  # parser decodes the string, then parses the whole document.
-  printf '%s' "$BALANCE_PAGE_JSON" | python3 -I -c '
-import json
-import sys
-
-print(json.dumps(sys.stdin.read()))
-' >> "$BALANCE_PAGES_FILE"
+  # Keep each page as its own captured file, byte for byte, so page
+  # boundaries stay unambiguous however the document is formatted and
+  # no NUL byte or invalid UTF-8 can be stripped on the way through.
+  cp "$BALANCE_PAGE_FILE" "$BALANCE_PAGES_DIR/page-$PAGE_COUNT.json"
   # --page-count-total was requested, so every page must carry a
   # pagination object with a valid total. The next_key, when present
   # and non-empty, must be canonical base64 with no whitespace or
   # control characters. Anything else fails closed before the key is
   # followed.
-  if ! PAGE_FIELDS="$(printf '%s' "$BALANCE_PAGE_JSON" | python3 -I -c '
+  if ! PAGE_FIELDS="$(python3 -I -c '
 import base64
 import binascii
 import json
 import re
 import sys
+from pathlib import Path
 
 
 def refuse(reason):
@@ -1097,9 +1282,14 @@ def strict_object(pairs):
     return result
 
 
+raw_page = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw_page:
+    refuse("bank balances query output contains a NUL byte")
 try:
-    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError as exc:
+    doc = json.loads(
+        raw_page.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     refuse(f"bank balances query returned malformed JSON ({exc})")
 if not isinstance(doc, dict):
     refuse("bank balances output is not a JSON object")
@@ -1157,7 +1347,7 @@ if next_key:
     if not decoded or base64.b64encode(decoded).decode("ascii") != next_key:
         refuse("bank balances next_key is not canonical base64")
 print(f"{total} {len(balances)} {next_key}")
-')"; then
+' "$BALANCE_PAGE_FILE")"; then
     exit 1
   fi
   PAGE_TOTAL="${PAGE_FIELDS%% *}"
@@ -1208,12 +1398,13 @@ done
 FEE_MODE="new"
 if [ "$IS_UPDATE" = "1" ]; then FEE_MODE="update"; fi
 if [ "${DRY_RUN:-}" = "1" ]; then FEE_MODE="dry-run"; fi
-python3 -I - "$NETWORK" "$PARAMS_JSON" "$BALANCE_PAGES_FILE" "$FEE_MODE" <<'PYEOF'
+python3 -I - "$NETWORK" "$PARAMS_FILE" "$BALANCE_PAGES_DIR" "$FEE_MODE" <<'PYEOF'
 import base64
 import binascii
 import json
 import re
 import sys
+from pathlib import Path
 
 network = sys.argv[1]
 fee_mode = sys.argv[4]
@@ -1251,9 +1442,14 @@ def parse_amount(value, label):
     refuse(f"unexpected {label} amount {value!r}")
 
 
+raw_params = Path(sys.argv[2]).read_bytes()
+if b"\x00" in raw_params:
+    refuse("service params query output contains a NUL byte")
 try:
-    params_doc = json.loads(sys.argv[2], object_pairs_hook=strict_object)
-except ValueError as exc:
+    params_doc = json.loads(
+        raw_params.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError) as exc:
     refuse(f"service params query returned malformed JSON ({exc})")
 params = params_doc.get("params") if isinstance(params_doc, dict) else None
 fee_doc = params.get("add_service_fee") if isinstance(params, dict) else None
@@ -1266,23 +1462,22 @@ if "amount" not in fee_doc:
 fee = parse_amount(fee_doc["amount"], "add_service_fee")
 
 balances = []
-try:
-    with open(sys.argv[3], encoding="utf-8") as handle:
-        page_lines = [line for line in handle.read().splitlines() if line]
-except OSError:
-    refuse("could not read the collected balance pages")
-if not page_lines:
+page_paths = sorted(
+    Path(sys.argv[3]).glob("page-*.json"),
+    key=lambda path: int(path.stem.split("-", 1)[1]),
+)
+if not page_paths:
     refuse("bank balances query returned no pages")
 expected_total = None
-for line in page_lines:
+for page_path in page_paths:
+    raw_page = page_path.read_bytes()
+    if b"\x00" in raw_page:
+        refuse("bank balances query output contains a NUL byte")
     try:
-        page_text = json.loads(line)
-        if not isinstance(page_text, str):
-            raise ValueError("stored balance page is not a JSON string")
         balance_doc = json.loads(
-            page_text, object_pairs_hook=strict_object
+            raw_page.decode("utf-8"), object_pairs_hook=strict_object
         )
-    except ValueError as exc:
+    except (UnicodeDecodeError, ValueError) as exc:
         refuse(f"bank balances query returned malformed JSON ({exc})")
     if not isinstance(balance_doc, dict):
         refuse("bank balances output is not a JSON object")
@@ -1400,9 +1595,6 @@ if balance < required:
         "Fund the account and check the balance again"
     )
 PYEOF
-cleanup_balance_files
-trap - EXIT
-
 if [ "${DRY_RUN:-}" = "1" ]; then
   echo "dry run: generating the unsigned transaction for review"
   if [ -L build ] || [ -L build/unsigned-tx.json ]; then
@@ -1412,19 +1604,35 @@ if [ "${DRY_RUN:-}" = "1" ]; then
   fi
   mkdir -p build
   UNSIGNED_TMP="$(mktemp build/.unsigned-tx.XXXXXX)"
-  trap 'rm -f "$UNSIGNED_TMP"' EXIT
-  run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+  # Any failure below deletes the artifact, including a stale one
+  # from an earlier dry run, so a failed run never leaves a file
+  # that looks like a reviewed unsigned transaction.
+  if ! run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" tx service add-service "$SERVICE_ID" "$SERVICE_NAME" \
     "$COMPUTE_UNITS" \
-    --card-file="$CARD_FILE" \
+    --card-file="$PRIVATE_CARD_FILE" \
     --from="$KEY" --keyring-backend="$KEYRING_BACKEND" "$@" \
     --gas=auto --gas-prices="$GAS_PRICES" --gas-adjustment=1.5 \
-    --generate-only -o json > "$UNSIGNED_TMP"
-  mv "$UNSIGNED_TMP" build/unsigned-tx.json
-  trap - EXIT
-  python3 -I - build/unsigned-tx.json "$SERVICE_ID" <<'PYEOF'
+    --generate-only -o json > "$UNSIGNED_TMP"; then
+    rm -f build/unsigned-tx.json
+    echo "error: unsigned transaction generation failed." >&2
+    echo "No unsigned transaction artifact was left behind." >&2
+    exit 1
+  fi
+  # Parse and check the unsigned transaction before it is moved into
+  # place. Exactly one MsgAddService message, matching this service
+  # ID, name, and compute units, or the artifact is deleted.
+  if ! python3 -I - "$UNSIGNED_TMP" "$SERVICE_ID" "$SERVICE_NAME" \
+    "$COMPUTE_UNITS" <<'PYEOF'
 import json
+import re
 import sys
+from pathlib import Path
+
+
+def fail(reason):
+    print(f"error: unsigned transaction {reason}", file=sys.stderr)
+    raise SystemExit(1)
 
 
 def strict_object(pairs):
@@ -1436,36 +1644,72 @@ def strict_object(pairs):
     return result
 
 
+raw = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw:
+    fail("contains a NUL byte")
 try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        tx = json.load(handle, object_pairs_hook=strict_object)
-except (OSError, ValueError) as exc:
-    print(
-        f"error: unsigned transaction is not strict JSON ({exc})",
-        file=sys.stderr,
-    )
-    raise SystemExit(1)
+    tx = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_object)
+except (UnicodeDecodeError, ValueError) as exc:
+    fail(f"is not strict UTF-8 JSON ({exc})")
 if not isinstance(tx, dict):
-    print("error: unsigned transaction is not a JSON object",
-          file=sys.stderr)
-    raise SystemExit(1)
-body = tx.get("body") if isinstance(tx.get("body"), dict) else {}
-messages = body.get("messages") if isinstance(
-    body.get("messages"), list
-) else []
-print(f"unsigned transaction written to {sys.argv[1]}")
-print(f"messages: {len(messages)}")
-for message in messages:
-    if isinstance(message, dict):
-        print(
-            " ",
-            message.get("@type"),
-            message.get("service_id") or message.get("serviceId"),
-        )
-    else:
-        print(" ", repr(message))
-print("review it, then re-run without DRY_RUN=1 to broadcast")
+    fail("is not a JSON object")
+body = tx.get("body")
+if not isinstance(body, dict):
+    fail("has no body object")
+messages = body.get("messages")
+if not isinstance(messages, list) or len(messages) != 1:
+    count = len(messages) if isinstance(messages, list) else "no"
+    fail(f"must carry exactly one message, found {count}")
+message = messages[0]
+if not isinstance(message, dict):
+    fail("message is not a JSON object")
+if message.get("@type") != "/pocket.service.MsgAddService":
+    fail(
+        f"message type {message.get('@type')!r} is not "
+        "/pocket.service.MsgAddService"
+    )
+service_id = message.get("service_id", message.get("serviceId"))
+if service_id != sys.argv[2]:
+    fail(
+        f"message service_id {service_id!r} does not match "
+        f"SERVICE_ID {sys.argv[2]!r}"
+    )
+name = message.get("name", message.get("service_name"))
+if name != sys.argv[3]:
+    fail(
+        f"message name {name!r} does not match SERVICE_NAME "
+        f"{sys.argv[3]!r}"
+    )
+units = message.get(
+    "compute_units_per_relay", message.get("computeUnitsPerRelay")
+)
+if isinstance(units, bool):
+    units_text = None
+elif isinstance(units, int):
+    units_text = str(units)
+elif isinstance(units, str) and re.fullmatch(r"0|[1-9][0-9]*", units):
+    units_text = units
+else:
+    units_text = None
+if units_text != sys.argv[4]:
+    fail(
+        f"message compute units {units!r} do not match "
+        f"COMPUTE_UNITS {sys.argv[4]!r}"
+    )
+print("unsigned transaction checked: one MsgAddService message for")
+print(f"  service_id: {service_id}")
+print(f"  name: {name}")
+print(f"  compute_units_per_relay: {units_text}")
 PYEOF
+  then
+    rm -f build/unsigned-tx.json
+    echo "error: no unsigned transaction artifact was left behind." >&2
+    exit 1
+  fi
+  mv "$UNSIGNED_TMP" build/unsigned-tx.json
+  UNSIGNED_TMP=""
+  echo "unsigned transaction written to build/unsigned-tx.json"
+  echo "review it, then re-run without DRY_RUN=1 to broadcast"
   exit 0
 fi
 
@@ -1507,35 +1751,53 @@ fi
 # pocketd shows its own confirmation with the fee before signing. The
 # broadcast call itself runs under a timeout; the Mainnet prompt reads
 # from the terminal through the timeout wrapper.
-BROADCAST_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-broadcast.XXXXXX")"
-trap 'rm -f "$BROADCAST_ERR_FILE"' EXIT
+BROADCAST_OUT_FILE="$(mktemp "${TMPDIR:-/tmp}/register-broadcast-out.XXXXXX")"
+BROADCAST_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-broadcast-err.XXXXXX")"
 set +e
 if [ "$NETWORK" = "beta" ]; then
-  BROADCAST_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+  run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" tx service add-service "$SERVICE_ID" \
     "$SERVICE_NAME" "$COMPUTE_UNITS" \
-    --card-file="$CARD_FILE" \
+    --card-file="$PRIVATE_CARD_FILE" \
     --from="$KEY" --keyring-backend="$KEYRING_BACKEND" "$@" \
     --gas=auto --gas-prices="$GAS_PRICES" --gas-adjustment=1.5 \
-    --yes -o json 2>"$BROADCAST_ERR_FILE")"
+    --yes -o json >"$BROADCAST_OUT_FILE" 2>"$BROADCAST_ERR_FILE"
 else
-  BROADCAST_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" --tty \
+  run_with_timeout "$POCKETD_TIMEOUT_SECONDS" --tty \
     "$POCKETD_BIN" tx service add-service "$SERVICE_ID" \
     "$SERVICE_NAME" "$COMPUTE_UNITS" \
-    --card-file="$CARD_FILE" \
+    --card-file="$PRIVATE_CARD_FILE" \
     --from="$KEY" --keyring-backend="$KEYRING_BACKEND" "$@" \
     --gas=auto --gas-prices="$GAS_PRICES" --gas-adjustment=1.5 \
-    -o json 2>"$BROADCAST_ERR_FILE")"
+    -o json >"$BROADCAST_OUT_FILE" 2>"$BROADCAST_ERR_FILE"
 fi
 BROADCAST_STATUS=$?
 set -e
 if [ -s "$BROADCAST_ERR_FILE" ]; then
   cat "$BROADCAST_ERR_FILE" >&2
 fi
-rm -f "$BROADCAST_ERR_FILE"
-trap - EXIT
-if [ -n "$BROADCAST_JSON" ]; then
-  printf '%s\n' "$BROADCAST_JSON"
+if [ -s "$BROADCAST_OUT_FILE" ]; then
+  # Print the response only when it is strict UTF-8 with no NUL
+  # byte. Corrupt bytes are named, never echoed as if trusted.
+  python3 -I - "$BROADCAST_OUT_FILE" <<'PYEOF'
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw:
+    print(
+        "broadcast output contains a NUL byte and is not trusted",
+        file=sys.stderr,
+    )
+else:
+    try:
+        print(raw.decode("utf-8"))
+    except UnicodeDecodeError:
+        print(
+            "broadcast output is not strict UTF-8 and is not trusted",
+            file=sys.stderr,
+        )
+PYEOF
 fi
 if [ "$BROADCAST_STATUS" -ne 0 ]; then
   echo "error: broadcast exited with status $BROADCAST_STATUS." >&2
@@ -1548,10 +1810,11 @@ fi
 # Only the txhash is taken from the broadcast response. Its code and
 # height are ignored on purpose: query tx below is the sole commitment
 # authority for that exact hash.
-TXHASH="$(printf '%s' "$BROADCAST_JSON" | python3 -I -c '
+TXHASH="$(python3 -I -c '
 import json
 import re
 import sys
+from pathlib import Path
 
 
 def strict_object(pairs):
@@ -1563,9 +1826,15 @@ def strict_object(pairs):
     return result
 
 
+raw_broadcast = Path(sys.argv[1]).read_bytes()
+if b"\x00" in raw_broadcast:
+    print("")
+    raise SystemExit(0)
 try:
-    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError:
+    doc = json.loads(
+        raw_broadcast.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError):
     print("")
     raise SystemExit(0)
 txhash = doc.get("txhash") if isinstance(doc, dict) else None
@@ -1573,7 +1842,7 @@ if isinstance(txhash, str) and re.fullmatch(r"[0-9A-F]{64}", txhash):
     print(txhash)
 else:
     print("")
-')"
+' "$BROADCAST_OUT_FILE")"
 if [ -z "$TXHASH" ]; then
   echo "error: broadcast output was malformed or carried no valid" >&2
   echo "txhash (exactly 64 uppercase hex characters)." >&2
@@ -1586,24 +1855,25 @@ if [ -z "$TXHASH" ]; then
 fi
 
 echo "waiting for $TXHASH to commit on $NETWORK"
+TX_OUT_FILE="$(mktemp "${TMPDIR:-/tmp}/register-tx-out.XXXXXX")"
 TX_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-tx-err.XXXXXX")"
-trap 'rm -f "$TX_ERR_FILE"' EXIT
 ATTEMPT=0
 while [ "$ATTEMPT" -lt "$TX_POLL_ATTEMPTS" ]; do
   ATTEMPT=$((ATTEMPT + 1))
-  if TX_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+  if run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" query tx "$TXHASH" "$@" -o json \
-    2>"$TX_ERR_FILE")" && [ ! -s "$TX_ERR_FILE" ]; then
+    >"$TX_OUT_FILE" 2>"$TX_ERR_FILE" && [ ! -s "$TX_ERR_FILE" ]; then
     # Malformed query output is retryable inside the bounded window,
     # never a reason to crash or to declare commitment. Commitment
     # requires the exact txhash, a strict integer code, and a strict
     # integer height greater than zero. Booleans, fractions, nulls,
     # missing fields, negative values, and non-numeric strings are
     # all malformed.
-    TX_FIELDS="$(printf '%s' "$TX_JSON" | python3 -I -c '
+    TX_FIELDS="$(python3 -I -c '
 import json
 import re
 import sys
+from pathlib import Path
 
 expected_txhash = sys.argv[1]
 
@@ -1631,9 +1901,15 @@ def strict_object(pairs):
     return result
 
 
+raw_tx = Path(sys.argv[2]).read_bytes()
+if b"\x00" in raw_tx:
+    print("retry nul-byte")
+    raise SystemExit(0)
 try:
-    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
-except ValueError:
+    doc = json.loads(
+        raw_tx.decode("utf-8"), object_pairs_hook=strict_object
+    )
+except (UnicodeDecodeError, ValueError):
     print("retry malformed-json")
     raise SystemExit(0)
 if not isinstance(doc, dict):
@@ -1662,13 +1938,14 @@ if height is None or height <= 0:
     print("retry malformed-or-zero-height")
     raise SystemExit(0)
 print(f"committed {code} {height}")
-' "$TXHASH" || echo "retry parser-failed")"
+' "$TXHASH" "$TX_OUT_FILE" || echo "retry parser-failed")"
     case "$TX_FIELDS" in
       committed\ *)
         TX_REST="${TX_FIELDS#committed }"
         CODE="${TX_REST%% *}"
         HEIGHT="${TX_REST#* }"
-        printf '%s\n' "$TX_JSON"
+        cat "$TX_OUT_FILE"
+        echo
         if [ "$CODE" != "0" ]; then
           echo "error: transaction committed with code $CODE; read raw_log above" >&2
           exit 1

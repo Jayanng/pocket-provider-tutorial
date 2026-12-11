@@ -29,7 +29,9 @@ zero or a Transfer-Encoding header on a GET route is refused with 400 and
 the connection is closed. Other routes refuse the method or path and also
 close the connection, so their unread bodies cannot desynchronise the
 connection either. Duplicate Content-Length and duplicate Content-Type
-headers are refused with 400 on every route.
+headers are refused with 400 on every route. The fingerprint body must be
+a JSON object with no duplicate keys at any level, and the non-standard
+constants NaN, Infinity, and -Infinity are refused with 400.
 
 Configuration is by environment variable:
     SERVICE_ID               identity returned by /v1/version and /v1/health
@@ -69,8 +71,14 @@ this process writes to stderr. The log records method, path, status, and
 duration for every answered request, including malformed request lines,
 unsupported methods, parse errors, rate-limit and server-busy refusals,
 and connection-limit 503 responses, which carry an event field. A request
-that misses its overall deadline after sending some bytes is logged with
-status 408 and no response. The log never records request bodies.
+that misses its overall deadline after sending some bytes, whether in the
+request line, the headers, or the body, is closed with no response and
+logged exactly once with status 408. A partial request ended by a client
+disconnect or a per-read timeout before the deadline is closed with no
+response and logged exactly once with status 499, unless sending a
+response had already begun, in which case that response status is logged.
+An idle connection that sent no bytes for the current request is not
+logged. The log never records request bodies.
 """
 import hashlib
 import io
@@ -162,6 +170,25 @@ def fingerprint(text):
         "words": len(text.split()),
         "lines": text.count("\n") + 1 if text else 0,
     }
+
+
+def _object_without_duplicate_keys(pairs):
+    # json.loads otherwise keeps the last value for a repeated key, so
+    # {"text": "a", "text": "b"} would silently fingerprint "b". A
+    # duplicate key at any level is refused instead.
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(name):
+    # Python json accepts NaN, Infinity, and -Infinity by default.
+    # None of them is standard JSON, so refuse them like any other
+    # malformed body.
+    raise ValueError(f"non-standard JSON constant: {name}")
 
 
 class FingerprintHTTPServer(ThreadingHTTPServer):
@@ -361,14 +388,27 @@ class _DeadlineReader(io.RawIOBase):
     def readinto(self, buffer):
         handler = self._handler
         deadline = getattr(handler, "_request_deadline", None)
+        capped_by_deadline = False
         if deadline is not None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                handler._deadline_expired = True
                 raise TimeoutError("request deadline exceeded")
+            capped_by_deadline = remaining <= SOCKET_TIMEOUT
             handler.connection.settimeout(min(SOCKET_TIMEOUT, remaining))
         try:
             data = handler.connection.recv(len(buffer))
         except socket.timeout:
+            # A timeout on a deadline-capped read means the overall
+            # deadline expired. A timeout on a per-read cap is an
+            # ordinary read timeout. The flag is what lets the access
+            # log tell a 408 deadline miss from a 499 disconnect in
+            # every phase, including the request line and headers,
+            # where BaseHTTPRequestHandler swallows TimeoutError.
+            if capped_by_deadline:
+                handler._deadline_expired = True
+            else:
+                handler._read_timed_out = True
             raise TimeoutError("request read timed out") from None
         handler._request_bytes_read = (
             getattr(handler, "_request_bytes_read", 0) + len(data)
@@ -387,6 +427,9 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self._request_deadline = None
         self._request_bytes_read = 0
+        self._request_has_bytes = False
+        self._deadline_expired = False
+        self._read_timed_out = False
         self._logged = False
         self._request_started = time.monotonic()
         # Replace the buffered reader with the deadline-aware one. The
@@ -395,27 +438,61 @@ class Handler(BaseHTTPRequestHandler):
             _DeadlineReader(self), buffer_size=io.DEFAULT_BUFFER_SIZE
         )
 
+    def _log_unanswered(self):
+        # Exactly one access-log record for a request that got no
+        # response: 408 when the overall deadline expired, 499 for an
+        # ordinary disconnect or per-read timeout. A response already
+        # begun keeps its own status and its own record, and an idle
+        # connection that sent no bytes for this request is not logged.
+        if self._response_sent or getattr(self, "_logged", False):
+            return
+        if not (
+            getattr(self, "_request_has_bytes", False)
+            or getattr(self, "_request_bytes_read", 0) > 0
+            or getattr(self, "raw_requestline", b"")
+        ):
+            return
+        status = 408 if getattr(self, "_deadline_expired", False) else 499
+        self._log_once(status, self._request_started)
+
     def handle_one_request(self):
         self._response_sent = False
         self._response_status = None
         self._logged = False
         self._request_bytes_read = 0
+        self._request_has_bytes = False
+        self._deadline_expired = False
+        self._read_timed_out = False
+        # Clear the previous request identity so a partial request line
+        # is never logged under the method and path of the request
+        # before it on a kept-alive connection.
+        self.command = None
+        self.path = ""
+        self.raw_requestline = b""
         self._request_started = time.monotonic()
         self._request_deadline = (
             self._request_started + REQUEST_DEADLINE
         )
         try:
+            # Peek for the first byte of this request. Bytes already
+            # buffered from a pipelined request count as sent for this
+            # request even though no socket read happens for them now,
+            # and an idle connection peeks empty or times out with no
+            # bytes, which is how the log tells the two apart.
+            peeked = self.rfile.peek(1)
+            self._request_has_bytes = bool(peeked)
             super().handle_one_request()
         except (ConnectionError, TimeoutError):
             self.close_connection = True
-            if (
-                not self._response_sent
-                and self._request_bytes_read > 0
-            ):
-                # Bytes arrived but the request never completed inside
-                # its deadline. Log it; an idle keepalive connection
-                # that sent nothing is not logged.
-                self._log_once(408, self._request_started)
+            self._log_unanswered()
+        else:
+            if self._deadline_expired or self._read_timed_out:
+                # BaseHTTPRequestHandler swallows TimeoutError from the
+                # request line and header reads and returns normally,
+                # so a deadline miss or read timeout in those phases
+                # arrives here with no response and no log record yet.
+                self.close_connection = True
+                self._log_unanswered()
         finally:
             if self._response_sent and (self._response_status or 0) >= 400:
                 # Belt and braces: an error response is always the last
@@ -563,7 +640,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(body) != length:
             return None, self._send(400, {"error": "request body ended early"})
         try:
-            request = json.loads(body.decode("utf-8", errors="strict"))
+            request = json.loads(
+                body.decode("utf-8", errors="strict"),
+                object_pairs_hook=_object_without_duplicate_keys,
+                parse_constant=_reject_json_constant,
+            )
         except (UnicodeDecodeError, ValueError, RecursionError):
             return None, self._send(
                 400, {"error": "body must be valid UTF-8 JSON"}
@@ -685,8 +766,18 @@ class Handler(BaseHTTPRequestHandler):
                 result = self._route()
                 status = result if isinstance(result, int) else 400
         except (ConnectionError, TimeoutError):
-            status = 499
             self.close_connection = True
+            if self._response_sent:
+                # Sending a response had already begun, so the log
+                # records that response status, not a 408 or 499 for a
+                # response that was in fact attempted.
+                status = self._response_status
+            elif getattr(self, "_deadline_expired", False):
+                # The body phase of a deadline miss logs 408, matching
+                # the request line and header phases.
+                status = 408
+            else:
+                status = 499
         except Exception:
             self.close_connection = True
             if self._response_sent:

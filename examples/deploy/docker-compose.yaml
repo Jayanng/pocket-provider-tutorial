@@ -1,15 +1,25 @@
-# Complete Mainnet supplier stack: backend, Redis, miner, relayer.
-# Before starting:
-#   1. Substitute your registered service ID for the service ID
-#      placeholder in relayer.yaml,
-#      supplier_stake_config.yaml, app_stake_config.yaml, pocket-ap.yaml,
-#      and sage-service.yaml with your registered service ID.
-#   2. Create supplier-keys.yaml next to this file, mode 0600, containing
-#      only your operator key. It is git-ignored. Never commit it.
-#      The miner and relayer containers run as UID 1000, so the file
-#      must also be owned by UID 1000 or they cannot read it.
-#   3. Set SERVICE_ID in your shell to the same service ID.
-# Start: docker compose -f examples/deploy/docker-compose.yaml up -d
+# Complete supplier stack: backend, Redis, miner, relayer. The
+# shipped endpoints are Mainnet; the Beta rehearsal copy changes the
+# endpoint, chain, and timing values the README Part 8 table lists.
+# Before use, run the README Part 8 preparation from the repo root
+# with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
+# RELAY_HOSTNAME set to your current values. Preparation substitutes
+# the service ID, both addresses, and the relay hostname across the
+# deploy files and runs the placeholder check, which must print no
+# placeholders left. Then work from examples/deploy exactly, or
+# examples/deploy-beta for the Beta rehearsal copy.
+# Preparation substitutes SERVICE_ID into the relayer, stake,
+# pocket-ap, and SAGE files, OWNER_ADDRESS and OPERATOR_ADDRESS into
+# the supplier stake config, and RELAY_HOSTNAME into the supplier
+# stake endpoint and the Caddyfile, then runs the placeholder check.
+# This compose file itself reads SERVICE_ID from your shell, so set
+# it to the same registered service ID. Create supplier-keys.yaml in
+# examples/deploy, mode 0600, containing only your operator key. It
+# is git-ignored. Never commit it. The miner and relayer containers
+# run as UID 1000, so the file must also be owned by UID 1000 or
+# they cannot read it.
+# Start from examples/deploy exactly, where Part 8 leaves you:
+#   SERVICE_ID="$SERVICE_ID" docker compose -f docker-compose.yaml up -d
 # Relayer and miner run the same pinned image version, v0.1.6.
 services:
   backend:

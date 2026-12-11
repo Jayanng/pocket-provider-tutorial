@@ -1,5 +1,23 @@
-# Substitute every placeholder. Re-read the live supplier min_stake first:
-# pocketd query supplier params --network=main -o json
+# Supplier stake config. The same file shape serves Beta and
+# Mainnet; only the network flag and the live amounts differ.
+# Before use, run the README Part 8 preparation from the repo root
+# with OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID, and
+# RELAY_HOSTNAME set to your current values. Preparation substitutes
+# the service ID, both addresses, and the relay hostname across the
+# deploy files and runs the placeholder check, which must print no
+# placeholders left. Then work from examples/deploy exactly, or
+# examples/deploy-beta for the Beta rehearsal copy.
+# Preparation puts your OWNER_ADDRESS, OPERATOR_ADDRESS, SERVICE_ID,
+# and RELAY_HOSTNAME in the fields below. Before staking, re-read
+# the live supplier min_stake on the network you will stake on, and
+# set stake_amount for that network:
+#   pocketd query supplier params --network=beta -o json
+#   pocketd query supplier params --network=main -o json
+# The shipped amount is a starting point, not a promise for either
+# network. Stake from examples/deploy exactly, following the README
+# Part 8 supplier stake step for your network. The public endpoint
+# must be your own public https hostname; localhost, reserved, and
+# raw IP endpoints are refused by the placeholder check.
 owner_address: REPLACE_WITH_OWNER_ADDRESS
 operator_address: REPLACE_WITH_OPERATOR_ADDRESS
 stake_amount: 59500000000upokt
