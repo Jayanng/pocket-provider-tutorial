@@ -105,7 +105,12 @@ export CARD_FILE="build/card.json"
 ```
 
 Service ID rules: 1 to 42 characters, letters, digits, hyphens, and
-underscores. Lowercase kebab-case named for the capability reads best. The
+underscores, starting with a letter or digit. Lowercase kebab-case named
+for the capability reads best. Service name rules: 1 to 169 characters,
+letters, digits, hyphens, underscores, and spaces, never starting with a
+hyphen, so a name can never be mistaken for a flag. Compute units: an
+integer from 1 to 1,048,576, no leading zeros. The registration script
+enforces all three before it calls pocketd. The
 API name is a separate claim: no other service card on the same network may
 claim the same `apis[]` name, or the Service Audit fails it. Deriving the
 API name from your service ID, as above, keeps both unique together. Part 3
@@ -133,9 +138,11 @@ cd pocket-provider-tutorial
 
 The backend is `examples/backend.py`, one Python file with no dependencies.
 It binds to localhost by default, refuses bodies over 1,000,000 bytes before
-reading them, validates Content-Length, returns a JSON object for every
-method and every error, and proves its fingerprint path in its health
-probe. Start it with your service ID. In a second terminal:
+reading them, validates Content-Length, and proves its fingerprint path in
+its health probe. Every HTTP response it sends is a JSON object, including
+parse-level errors for malformed request lines and invalid HTTP versions.
+HEAD responses carry headers only, as HTTP requires. Any error closes the
+connection, so unread body bytes can never desynchronise keepalive. Start it with your service ID. In a second terminal:
 
 ```bash
 SERVICE_ID="$SERVICE_ID" python3 examples/backend.py
@@ -144,8 +151,7 @@ SERVICE_ID="$SERVICE_ID" python3 examples/backend.py
 Expected output:
 
 ```text
-text-fingerprint backend 0.2.0 for text-fingerprint-your-unique-suffix
-backend listening on 127.0.0.1:8080
+text-fingerprint-your-unique-suffix backend listening on 127.0.0.1:8080
 ```
 
 Your ID appears in the first line. If port 8080 is taken, the backend exits
@@ -215,23 +221,33 @@ HTTP 400
 
 Run the automated tests. They cover identity, health, exact fingerprint
 fields, malformed JSON, lone surrogates, deeply nested JSON, content type,
-oversize and invalid Content-Length refusal, duplicate headers, every
-method returning JSON, and the optional rate limit:
+oversize and invalid Content-Length refusal, duplicate Content-Length and
+Content-Type refusal, malformed request lines and invalid HTTP versions
+returning one well-formed JSON error, early errors closing the connection
+so pipelined bytes cannot desynchronise it, GET bodies refused, every
+method returning JSON, bounded connection acceptance, rate-limit identity
+expiry, probe exemption from the rate limit, and clean configuration
+errors for invalid limits:
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Expected result: 14 tests, OK. Evidence 02 records the run, the probes
+Expected result: 30 tests, OK. Evidence 02 records the run, the probes
 above, and a declared oversize body refused with HTTP 413 before the body
 is read.
 
 Production notes, for when this backend serves real relays in Part 8: keep
 it on localhost or a private network behind the RelayMiner. If you expose
-it through your own reverse proxy, terminate TLS at the proxy, forward only
-the documented paths, and set body and rate limits there as well as in the
-backend (`MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`,
-`MAX_CONCURRENT_REQUESTS`, `SOCKET_TIMEOUT_SECONDS`). Access logs are JSON
+it through your own reverse proxy, terminate TLS at the proxy and forward
+only the documented paths. Set body limits in the backend
+(`MAX_BODY_BYTES`, `MAX_CONCURRENT_REQUESTS`, `MAX_CONNECTIONS`,
+`SOCKET_TIMEOUT_SECONDS`). Think before enabling
+`RATE_LIMIT_PER_MINUTE`: behind the RelayMiner every relay arrives from
+one client address, so a per-IP limit caps the whole service. The
+identity and health probes are exempt so readiness never fails because of
+it, but relay traffic is not. Limit at the reverse proxy or RelayMiner,
+where client identity still exists. Access logs are JSON
 on stderr with method, path, status, and duration, never request bodies.
 Inputs arrive in the JSON body, because gateways drop caller headers. There
 is no caller authentication, by design: relays are already signed.
@@ -330,7 +346,11 @@ network and reports who claims the name:
 python3 examples/check-api-name.py "$API_NAME" --network beta
 ```
 
-Expected: `ok: <your api name> is free to claim on beta`. If another
+Expected: a `checked N services on beta (M without a card)` line, then
+`ok: <your api name> is free to claim on beta`. The checker pages through
+the full registry, however large, and fails closed with exit status 2 on
+any malformed service record or undecodable card, so it never reports a
+name free without proving it across every service. If another
 service claims it, choose a different API name now. The Service Audit
 fails duplicate API names, and finding that out after registration costs
 an update transaction.
@@ -401,17 +421,27 @@ python3 examples/make-card.py \
   --output "$CARD_FILE"
 ```
 
-Replace the `example.org` URLs with yours. The generator refuses
-non-https URLs, a malformed service ID, and a non-kebab-case API name, and
-it warns at 4 KiB or more, because the Service Audit fails cards of 4 KiB
-or larger. The chain hard limit is 256 KiB, but auditability is the real
-bar. Never inline the full API specification in the card.
+Replace the `example.org` URLs with yours. The generator parses and
+validates each URL: https scheme, a real hostname, no whitespace, control
+characters, credentials, or quote and JSON syntax characters. It refuses
+a bare `https://`, a malformed service ID, a non-kebab-case API name, and
+an invalid `--updated` date, and it builds the card by assigning parsed
+JSON fields, so a URL can never inject card fields. It warns at 4 KiB or
+more, because the Service Audit fails cards of 4 KiB or larger. The chain
+hard limit is 256 KiB, but auditability is the real bar. Never inline the
+full API specification in the card.
 
-What the generated card claims, measurably: implementation
-`text-fingerprint >= 0.2.0`, minimum 1 GB RAM and 1 GB disk for a Python
-standard-library process with no stored state, typical request under
-10 KB, maximum body 1,000,000 bytes, typical response under 200 bytes,
-answers in milliseconds for typical text, and three probes in order.
+What the generated card claims: implementation
+`text-fingerprint >= 0.2.0`, maximum body 1,000,000 bytes enforced by the
+backend, typical response under 200 bytes, and three probes in order.
+The 1 GB RAM and 1 GB disk figures are conservative operator guidance for
+a Python standard-library process with no stored state, not a measured
+minimum. The backend itself needs far less. The typical request under
+10 KB and answers in milliseconds lines are guidance for typical short
+text, not a benchmark guarantee. A 1,000,000 byte body takes longer to
+hash and return than a short text. Size your deployment for the bodies
+you actually expect, and change the card if your deployment cannot meet
+a claim.
 Identity: `GET /v1/version` must return your exact service ID. Readiness:
 `GET /v1/health` must return status ok, which the backend only does after
 its fingerprint self-test passes. Functional: `POST /v1/fingerprint` with
@@ -427,7 +457,7 @@ pocketd tx service validate-card "$CARD_FILE"
 Expected, with your byte count:
 
 ```text
-✅ valid service card: pocket-service-card/v1, 3639 bytes (onchain max 262144)
+✅ valid service card: pocket-service-card/v1, 3731 bytes (onchain max 262144)
 ```
 
 Standalone validation catches card errors early, before they cost gas.
@@ -446,14 +476,30 @@ keyring backend is acceptable because the funds are free test POKT. It is
 unencrypted on disk, and Part 8 refuses it on Mainnet.
 
 ```bash
-pocketd keys add "$KEY" --keyring-backend "$KEYRING_BACKEND" --home "$POCKETD_HOME"
+if pocketd keys show "$KEY" -a \
+    --keyring-backend "$KEYRING_BACKEND" --home "$POCKETD_HOME" \
+    >/dev/null 2>&1; then
+  echo "$KEY already exists in $POCKETD_HOME, reusing it"
+else
+  pocketd keys add "$KEY" \
+    --keyring-backend "$KEYRING_BACKEND" --home "$POCKETD_HOME"
+fi
 ```
+
+If you are resuming a partial setup, the existing key is reused and no
+new key is created. Reuse it only if its address is the one you funded.
+A different address means a different account, and registering from it
+creates a service owned by that account.
 
 The command prints a 24-word mnemonic once. Write it down offline. Do not
 paste it into a repo, a log, a screenshot, or evidence. This repo's
 evidence records the command form and the public address only, never the
 mnemonic. Losing the mnemonic and the keyring means losing control of the
-service record.
+service record. The author's own Beta signer is the cautionary example:
+its key name is `provider`, and its mnemonic was discarded at key
+creation and never captured or written down. There is no mnemonic backup.
+Control of the author's Beta service depends entirely on retaining the
+existing keyring. Do not repeat that. Write yours down.
 
 Get your address:
 
@@ -471,28 +517,52 @@ was 100,000 test POKT, committed at Beta height 896438, evidence 05. Your
 grant may differ. What matters is holding more than the registration fee
 plus gas.
 
-Poll the balance until the grant lands, then read it plainly:
+Poll the balance until it is sufficient, not merely until some dust
+arrives. The loop below is bounded: it checks for at least the live fee
+plus the 1 POKT gas buffer, 1,001 POKT at the parameters queried on
+2026-12-11, and fails with a clear message after about five minutes
+instead of waiting forever. Re-read the live fee in Part 3 and adjust
+`REQUIRED_UPOKT` if governance changed it:
 
 ```bash
-until pocketd query bank balances "$ADDRESS" --network=beta -o json \
-    | grep -q '"denom": "upokt"'; do
-  echo "waiting for the faucet grant"
+REQUIRED_UPOKT=1001000000
+ATTEMPT=0
+while [ "$ATTEMPT" -lt 30 ]; do
+  ATTEMPT=$((ATTEMPT + 1))
+  BALANCE_UPOKT="$(pocketd query bank balances "$ADDRESS" \
+    --network=beta -o json | python3 -c '
+import json, sys
+balances = json.load(sys.stdin).get("balances") or []
+print(sum(int(b["amount"]) for b in balances if b.get("denom") == "upokt"))
+')"
+  echo "balance: $BALANCE_UPOKT upokt, need $REQUIRED_UPOKT"
+  if [ "$BALANCE_UPOKT" -ge "$REQUIRED_UPOKT" ]; then
+    break
+  fi
   sleep 10
 done
+if [ "$BALANCE_UPOKT" -lt "$REQUIRED_UPOKT" ]; then
+  echo "faucet grant did not reach $REQUIRED_UPOKT upokt in time" >&2
+  echo "check the faucet claim and the address, then poll again" >&2
+fi
 pocketd query bank balances "$ADDRESS" --network=beta -o json
 ```
 
-You need at least the fee plus a gas buffer. The registration script
-requires the fee plus 1 POKT and refuses before broadcasting if the
-balance is short.
+You need at least the fee plus a gas buffer. For a new service the
+registration script requires the live fee plus 1 POKT and refuses before
+broadcasting if the balance is short. An owner update and a dry run
+require only the 1 POKT gas buffer, because no creation fee is charged.
 
 ## Part 6: Register on Beta
 
-The scripted path checks everything first: your ID format, the card
-identity probe matching your ID, card validation, the signer address, that
-the ID is free or that you own it and asked for an update, and the balance
-against the live fee. Then it broadcasts and polls until the transaction
-commits.
+The scripted path checks everything first: your ID, name, and compute
+units against the Pocket rules, the card identity probe matching your ID,
+card validation, the signer address, that the ID is free or that you own
+it and asked for an update, and the balance against the live fee. The ID
+check is fail-closed: the ID counts as free only on an explicit NotFound
+result. An RPC outage, a timeout, or malformed output aborts the script
+before anything is broadcast. Then it broadcasts and polls, with a
+bounded window, until the transaction commits.
 
 ```bash
 SERVICE_ID="$SERVICE_ID" API_NAME="$API_NAME" KEY="$KEY" \
@@ -504,8 +574,11 @@ If the ID is taken, the script refuses and broadcasts nothing. That is
 what happens with the author's ID, by design. Choose a unique suffix and
 run Part 3 again.
 
-The manual equivalent, so you can see exactly what the script signs. The
-fee flags follow the service registration guide pattern,
+The manual equivalent of the broadcast step, so you can see exactly what
+the script signs. It is not the whole script: it skips the ID, name, and
+compute-unit validation, the card identity check, the fail-closed ID
+availability check, the balance gate, and the commitment polling. The fee
+flags follow the service registration guide pattern,
 `--gas auto --gas-prices 1upokt --gas-adjustment 1.5`:
 
 ```bash
@@ -540,14 +613,26 @@ CARD_FILE="$CARD_FILE" ./examples/register.sh beta
 ```
 
 After broadcasting, poll the transaction while commitment is pending. A
-broadcast response is not a committed result:
+broadcast response is not a committed result. The loop is bounded and
+fails with the manual check command instead of waiting forever:
 
 ```bash
 TXHASH="paste the txhash from the broadcast output"
-until pocketd query tx "$TXHASH" --network=beta -o json; do
+ATTEMPT=0
+COMMITTED=""
+while [ "$ATTEMPT" -lt 30 ]; do
+  ATTEMPT=$((ATTEMPT + 1))
+  if pocketd query tx "$TXHASH" --network=beta -o json; then
+    COMMITTED=1
+    break
+  fi
   echo "waiting for commitment"
   sleep 5
 done
+if [ -z "$COMMITTED" ]; then
+  echo "transaction did not commit within the polling window" >&2
+  echo "check it manually: pocketd query tx $TXHASH --network=beta -o json" >&2
+fi
 ```
 
 Committed means code 0 at a real height. If the code is not 0, read the
@@ -609,11 +694,19 @@ Serving it, on Beta or Mainnet, is Part 8.
 ## Part 8: Deploy on Mainnet
 
 Do the full Beta run first, including serving relays on Beta by following
-this same deployment path with `--network=beta` and free test POKT, before
-you put real money behind any of it. The reference for this part is the
-deployment guide at https://docs.pocket.network/services/deploy/. Read it
-alongside this summary, because RelayMiner configuration has more fields
-than a tutorial should freeze in prose.
+this same deployment path with Beta endpoints and free test POKT, before you
+put real money behind any of it. The reference for this part is the
+deployment guide at https://docs.pocket.network/services/deploy/. The
+complete sanitized configuration files this part uses live in
+`examples/deploy/` in this repo: `miner.yaml`, `relayer.yaml`, `redis.conf`,
+`docker-compose.yaml`, `supplier_stake_config.yaml`,
+`app_stake_config.yaml`, `pocket-ap.yaml`, `sage-service.yaml`, and
+`Caddyfile.example`. Every placeholder in them is marked `REPLACE` or
+`example.org`. Replace each one before use. The miner and relayer configs
+were validated with the pocket-relay-miner v0.1.6 binary against Mainnet
+endpoints, with a throwaway key, on 2026-12-11. Validation proves the files
+load. It does not prove your deployment serves relays. Only a settled claim
+proves that.
 
 ### What Mainnet deployment really costs
 
@@ -625,7 +718,7 @@ before transacting:
 | Service registration, `add_service_fee` | 1,000 POKT plus gas | Spent, once |
 | Supplier stake, `min_stake` | 59,500 POKT | Locked as stake, not a fee |
 | Application stake for your own relay tests | 1,000 POKT | Locked as stake, not a fee |
-| Operator working balance | A few POKT | Claim and proof transaction fees |
+| Operator working balance | A few POKT, hold 10 | Claim and proof transaction fees |
 | Infrastructure | Your hosting bill | Backend, RelayMiner, Redis, proxy, TLS hostname |
 
 A serving service also needs a staked supplier, which is the large number.
@@ -635,17 +728,106 @@ it. Budget a day for the deployment itself, plus a session or two waiting
 for the network to pick the supplier up. A session is 20 blocks, about 20
 minutes on Mainnet.
 
-### Acquire and transfer Mainnet POKT
+### Create the accounts, in sequence
+
+Four roles, three keys. The service owner registers and manages the
+service and, in this tutorial, also holds the supplier stake. The
+operator signs every relay and submits claims and proofs. The application
+pays for your own test relays. Owner and operator are different accounts:
+that non-custodial shape is the production shape, and the operator address
+on an existing stake cannot be replaced, so back the operator key up
+before staking.
+
+Set the variables first, in the same shell you keep for this part:
+
+```bash
+export SERVICE_ID="text-fingerprint-your-unique-suffix"
+export SERVICE_NAME="Text Fingerprint"
+export API_NAME="${SERVICE_ID}-api"
+export COMPUTE_UNITS=500
+export CARD_FILE="build/card.json"
+export MAIN_HOME="$HOME/.pocket-provider-main"
+export KEYRING_BACKEND=os
+export OWNER_KEY=provider-main
+export OPERATOR_KEY=supplier-operator
+export APP_KEY=app-main
+export RELAY_HOSTNAME="relay.example.org"
+```
+
+Key safety is not optional with real money. The `os` backend uses your
+operating system credential store, Keychain on macOS or libsecret on
+Linux, protected by your system login. The `file` backend is an encrypted
+file that asks for a password on each access. The `pass` backend stores
+keys in the pass password manager backed by GPG. On headless Linux the
+`os` backend may be unavailable because there is no desktop credential
+store. Use `file`, or set up `pass` with GPG, or integrate the `os`
+backend with pass and GPG as the Accounts docs describe for password-less
+Linux use. Never fall back to `test`, which is unencrypted on disk, or
+`memory`, which vanishes with the process. The registration script
+refuses both on Mainnet.
+
+Create each key once. If a key already exists, for example because you
+are resuming a partial setup, do not create it again. Check first, and
+reuse the existing key only if its address is the one you funded:
+
+```bash
+for KEY_NAME in "$OWNER_KEY" "$OPERATOR_KEY" "$APP_KEY"; do
+  if pocketd keys show "$KEY_NAME" -a \
+      --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME" \
+      >/dev/null 2>&1; then
+    echo "$KEY_NAME already exists, reusing it"
+  else
+    pocketd keys add "$KEY_NAME" \
+      --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME"
+  fi
+done
+```
+
+Each `keys add` prints a 24-word mnemonic once. Write each one down
+offline, labelled by key name. Do not paste a mnemonic into a repo, a
+log, a screenshot, or evidence. Losing a mnemonic and its keyring means
+losing that account and everything it controls.
+
+Then read the addresses into variables. Every later step uses these exact
+variables:
+
+```bash
+export OWNER_ADDRESS="$(pocketd keys show "$OWNER_KEY" -a \
+  --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME")"
+export OPERATOR_ADDRESS="$(pocketd keys show "$OPERATOR_KEY" -a \
+  --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME")"
+export APP_ADDRESS="$(pocketd keys show "$APP_KEY" -a \
+  --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME")"
+printf 'owner    %s\noperator %s\napp      %s\n' \
+  "$OWNER_ADDRESS" "$OPERATOR_ADDRESS" "$APP_ADDRESS"
+```
+
+### Fund the accounts
 
 Buy POKT on an exchange that lists it and supports withdrawals to a
 `pokt1...` Pocket address, or receive it from a wallet you control.
 Confirm the withdrawal network is Pocket Mainnet and the denomination is
-POKT before sending. Send a small test amount first, confirm it arrives
-with `pocketd query bank balances`, then send the rest. Keep the
-registration fee, the supplier stake, and the operator balance in the
-accounts that will spend them: the service owner, the stake owner, and
-the operator are separate roles below, and mixing them up mid-deployment
-is how funds end up in the wrong place.
+POKT before sending. Send a small test amount to the owner first, confirm
+it arrives, then send the rest. Fund each account for its own job:
+
+- Owner: at least 1,002 POKT for registration plus gas buffer, plus the
+  59,500 POKT supplier stake and staking gas. Hold 60,510 POKT or more
+  before you start, re-reading the live `add_service_fee` and supplier
+  `min_stake` first.
+- Operator: 10 POKT working balance for the public-key self-transfer and
+  claim and proof fees. Keep it above a few POKT at all times. An
+  operator that cannot pay a proof fee forfeits the session earnings.
+- Application: at least 1,002 POKT, the 1,000 POKT application stake plus
+  gas buffer, re-reading the live application `min_stake` first.
+
+Check each balance, and check the amount, not just that some dust
+arrived:
+
+```bash
+for ADDRESS in "$OWNER_ADDRESS" "$OPERATOR_ADDRESS" "$APP_ADDRESS"; do
+  pocketd query bank balances "$ADDRESS" --network=main -o json
+done
+```
 
 ### Register on Mainnet, safely
 
@@ -653,241 +835,295 @@ The service ID is permanent on Mainnet too. It cannot be renamed or
 deleted. Check the ID and the API name on Mainnet first, exactly as in
 Part 3 with `--network main` and `--network=main`. On 2026-12-11 the
 author's ID and API name were both unclaimed on Mainnet, evidence 08.
-That can change, and your chosen names need their own check.
+That can change, and your chosen names need their own check. The
+registration script also checks the ID itself and aborts on any query
+failure that is not an explicit NotFound, so an RPC outage can never be
+mistaken for a free ID.
 
-Key safety is not optional with real money. Use the `os` keyring backend,
-backed by your operating system credential store, or the `file` backend,
-encrypted with a password. The `test` backend is unencrypted on disk and
-the `memory` backend vanishes with the process. The registration script
-refuses both on Mainnet, defaults to `os`, and never passes `--yes`, so
-pocketd shows its own confirmation with the fee before signing. Create the
-Mainnet key in its own home and back the mnemonic up offline:
-
-```bash
-pocketd keys add provider-main --keyring-backend os --home "$HOME/.pocket-provider-main"
-```
-
-On headless Linux the `os` backend may be unavailable because there is no
-desktop credential store. Two working options: use `--keyring-backend
-file` and enter the password when prompted, or set up the `pass` backend
-with GPG as the Accounts docs describe, then unlock it before running
-pocketd. Never fall back to `test` to make the error go away.
-
-Hold the fee plus a buffer. The script requires the live fee plus 1 POKT.
-Hold at least 1,002 POKT in the owner account so the guide gas pattern,
-price movements in the fee parameter, and a follow-up update transaction
-never strand you mid-deployment.
-
-Review before you sign. Generate the unsigned transaction and read it:
+Review before you sign. The dry run validates the card, checks the ID
+and the balance, and writes the unsigned transaction for review. A dry
+run and an owner update require only the 1 POKT gas buffer. A new
+registration requires the live fee plus that buffer:
 
 ```bash
 DRY_RUN=1 CONFIRM_MAINNET=1 SERVICE_ID="$SERVICE_ID" API_NAME="$API_NAME" \
-KEY=provider-main KEYRING_BACKEND=os \
-POCKETD_HOME="$HOME/.pocket-provider-main" CARD_FILE="$CARD_FILE" \
+KEY="$OWNER_KEY" KEYRING_BACKEND="$KEYRING_BACKEND" \
+POCKETD_HOME="$MAIN_HOME" CARD_FILE="$CARD_FILE" \
 ./examples/register.sh main
 ```
 
 Then register. The script requires `CONFIRM_MAINNET=1` and a typed
-confirmation naming your service ID, then pocketd asks again with the fee:
+confirmation naming your service ID, then pocketd asks again with the fee.
+It never passes `--yes` on Mainnet:
 
 ```bash
 CONFIRM_MAINNET=1 SERVICE_ID="$SERVICE_ID" API_NAME="$API_NAME" \
-KEY=provider-main KEYRING_BACKEND=os \
-POCKETD_HOME="$HOME/.pocket-provider-main" CARD_FILE="$CARD_FILE" \
+KEY="$OWNER_KEY" KEYRING_BACKEND="$KEYRING_BACKEND" \
+POCKETD_HOME="$MAIN_HOME" CARD_FILE="$CARD_FILE" \
 ./examples/register.sh main
 ```
 
-The manual equivalent uses the guide gas pattern and no `--yes`:
+The manual equivalent uses the guide gas pattern and no `--yes`. It does
+not do the script checks: no ID availability check, no balance gate, no
+typed confirmation. Prefer the script:
 
 ```bash
 pocketd tx service add-service "$SERVICE_ID" "$SERVICE_NAME" "$COMPUTE_UNITS" \
   --card-file "$CARD_FILE" \
-  --from provider-main --keyring-backend os --home "$HOME/.pocket-provider-main" \
-  --network=main \
+  --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
 Poll `pocketd query tx` until it commits with code 0, as in Part 6, then
 prove the record and raw card bytes as in Part 7 with `--network=main`.
+If you are resuming after a partial setup and the ID already exists with
+you as owner, do not register again. Set `ALLOW_UPDATE=1` only when you
+mean to update the name, price, or card, and re-read the live compute
+units first so a stale price does not silently reprice the service.
+
+### Install HA RelayMiner and Redis
+
+Use HA RelayMiner, the recommended RelayMiner for new services. The
+single-process RelayMiner built into pocketd is legacy and struggles with
+REST. HA RelayMiner is one binary run as two processes, relayer and
+miner, plus Redis. The relayer verifies signed relays, forwards them to
+your backend, signs the response, and queues the relay in Redis. The
+miner builds claims from the queue and submits claim then proof in their
+on-chain windows. Redis holds relays until they are claimed and proved,
+so it needs a persistent volume and must never evict.
+
+This tutorial pins one version everywhere: pocket-relay-miner v0.1.6,
+the current release on 2026-12-11, and Redis 8.10.1. Relayer and miner
+must run the same release. Check the releases page before upgrading and
+read the release notes. The stack in `examples/deploy/docker-compose.yaml`
+runs backend, Redis, miner, and relayer together with CPU and memory
+limits on every process. You need Docker with the Compose v2 plugin on a
+Linux host, about 10 GiB of free RAM for the stated limits, and outbound
+HTTPS to the Mainnet endpoints below.
+
+Mainnet endpoints, from the Networks page, already set in the configs:
+
+```text
+RPC   https://sauron-rpc.infra.pocket.network
+gRPC  sauron-grpc.infra.pocket.network:443
+```
+
+Public Sauron endpoints are fine for a first deployment. For production,
+point the miner at a full node you control, because it submits the claims
+and proofs that determine payment.
+
+Prepare the files. Substitute your service ID and hostname:
+
+```bash
+cd examples/deploy
+sed -i.bak "s/REPLACE_WITH_YOUR_SERVICE_ID/$SERVICE_ID/g" \
+  relayer.yaml supplier_stake_config.yaml app_stake_config.yaml \
+  pocket-ap.yaml sage-service.yaml
+sed -i.bak "s/relay.example.org/$RELAY_HOSTNAME/g" \
+  supplier_stake_config.yaml Caddyfile.example
+grep -R "REPLACE" . || echo "no placeholders left"
+```
+
+Create the operator keys file from the keyring. This exports the operator
+private key, so do it on the deployment host only, keep the file mode
+0600, and never commit it. It is git-ignored:
+
+```bash
+umask 077
+OPERATOR_KEY_HEX="$(pocketd keys export "$OPERATOR_KEY" \
+  --unarmored-hex --unsafe \
+  --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME")"
+printf 'keys:\n  - "%s"\n' "$OPERATOR_KEY_HEX" > supplier-keys.yaml
+chmod 600 supplier-keys.yaml
+unset OPERATOR_KEY_HEX
+```
+
+What the configs set, and why:
+
+- `miner.yaml`: same Redis as the relayer, Mainnet RPC and gRPC,
+  `chain_id: pocket`, `block_time_seconds: 60`, operator keys file,
+  metrics on 9092 with `GET /health`.
+- `relayer.yaml`: listen 8080, same Redis and keys, Mainnet endpoints,
+  your service keyed by ID with `default_backend: rest`, backend key
+  `rest` matching the card rpc type `REST` exactly, backend URL
+  `http://backend:8080` mounted at the root so the client path appends
+  cleanly, `max_body_size_bytes: 1000000` matching the card, fast timeout
+  profile, active health check on `/v1/health` expecting `"ok"`, ready
+  endpoint on 8081, metrics on 9090.
+- `redis.conf`: `maxmemory 3gb` under the 4g container limit so the
+  snapshot fork has headroom, `maxmemory-policy noeviction`, RDB
+  snapshots on a persistent volume, no AOF. Both RelayMiner processes
+  refuse to start against Redis older than 8.10, a `maxmemory` of 0, or
+  an evicting policy. Never publish the Redis port.
+- `docker-compose.yaml`: backend limited to 512m and 1 CPU, Redis 4g and
+  2 CPUs, miner 4g and 2 CPUs with `GOMEMLIMIT 3600MiB` and
+  `GOMAXPROCS 2`, relayer 2g and 2 CPUs with `GOMEMLIMIT 1800MiB` and
+  `GOMAXPROCS 2`. Without CPU and memory limits each Go process sizes
+  itself against the whole host. The backend publishes no port. The
+  relayer relay port and the ready and metrics ports bind to loopback
+  only, for your reverse proxy and your monitoring.
+
+Validate both configs with the exact files you will start, before staking
+anything. With Docker:
+
+```bash
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  miner miner validate --config /config/miner.yaml
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  relayer relayer validate --config /config/relayer.yaml
+```
+
+Or install the binary and validate directly. Download the archive for
+your architecture from the pocket-relay-miner v0.1.6 release, verify it
+against the release `checksums.txt`, then:
+
+```bash
+pocket-relay-miner miner validate --config miner.yaml
+pocket-relay-miner relayer validate --config relayer.yaml
+```
+
+Expected: `config OK: ... would start` and exit status 0 for both. After
+staking, validate again with `--check-stake` on the relayer. It lists any
+service the supplier is staked for that has no backend configured.
 
 ### Run the backend for production
 
-Each supplier runs their own backend. For your own deployment, run it on
-the same host or private network as your RelayMiner, bound to localhost,
-with your service ID in its environment and limits set:
+The compose stack runs the backend for you, on the private container
+network, with your service ID in its environment and no published port.
+It sets no per-IP rate limit, deliberately. Behind the RelayMiner every
+relay arrives from one address, so a per-IP limit in the backend would
+cap the whole service, including bursts gateways send when they hedge
+and retry. The identity and health probes are exempt from the backend
+rate limit in any case, so readiness can never fail because of it. Enforce
+rate limits at the reverse proxy or in the RelayMiner, where client
+identity still exists. If you run the backend outside compose, keep it on
+localhost or a private network behind the RelayMiner:
 
 ```bash
 SERVICE_ID="$SERVICE_ID" HOST=127.0.0.1 PORT=8080 \
 MAX_BODY_BYTES=1000000 MAX_CONCURRENT_REQUESTS=64 \
-RATE_LIMIT_PER_MINUTE=600 SOCKET_TIMEOUT_SECONDS=10 \
+RATE_LIMIT_PER_MINUTE=0 SOCKET_TIMEOUT_SECONDS=10 \
 python3 examples/backend.py
 ```
 
 Run it under your process supervisor so it restarts on failure. The
 RelayMiner forwards whatever request arrives and signs whatever bytes the
-backend returns, status and body included. That is why every response,
-including errors, is a JSON object, why inputs arrive in the body, and why
-responses must not be gzipped. Answer well inside the relay timeout: this
-backend answers in milliseconds, and a relay that finishes after the
-session plus its grace period is not paid. Keep the JSON access log, and
-alert on 5xx responses and on health probe failures.
+backend returns, status and body included. That is why every HTTP
+response this process sends is a JSON object, HEAD responses carrying
+headers only, why inputs arrive in the body, and why responses must not
+be gzipped. Answer well inside the relay timeout. A relay that finishes
+after the session plus its grace period is not paid. Keep the JSON access
+log, and alert on 5xx responses and on health probe failures.
 
-### Configure HA RelayMiner
-
-Use HA RelayMiner, the recommended RelayMiner for new services. The
-single-process RelayMiner built into pocketd is legacy and struggles with
-REST. HA RelayMiner is one binary run as two processes, relayer and miner,
-plus Redis. The relayer verifies signed relays, forwards them to your
-backend, signs the response, and queues the relay in Redis. The miner
-builds claims from the queue and submits claim then proof in their
-on-chain windows. Redis holds relays until they are claimed and proved, so
-it needs a persistent volume and must never evict:
-`maxmemory-policy noeviction`, Redis 8.10 or newer.
-
-Configuration points that decide whether relays flow, from the deployment
-guide. Follow the guide for the complete files:
-
-- Relayer and miner use the same Redis, the same operator key, and Pocket
-  node RPC and gRPC endpoints. Public Sauron endpoints are fine for a
-  first deployment. For production, point the miner at a full node you
-  control, because it submits the claims and proofs that determine
-  payment.
-- Miner `chain_id` is `pocket` and `block_time_seconds` is 60 on Mainnet.
-  On Beta they are `pocket-lego-testnet` and 30.
-- The relayer services map is keyed by your service ID. Set
-  `default_backend: rest`, and name the backend key `rest` so it matches
-  the card rpc type `REST` exactly. Routing is by exact transport match
-  with no fallback.
-- The backend URL points at your own backend. The client path is appended
-  to it, so mount the backend at the root.
-- Turn on the active health check against `/v1/health` with the expected
-  body content, so a dead backend stops receiving relays.
-- Set the timeout profile and maximum body size to match the card: a
-  30 second relay timeout and a 1,000,000 byte body ceiling fit this
-  service.
-- The operator key file, if you use one, is mode 0600 and never
-  committed. Prefer pointing the key configuration at the keyring
-  directly. Every relay is signed with the operator key and the operator
-  address on an existing stake cannot be replaced, so back the key up
-  before staking.
-
-Validate before starting, then start Redis, miner, and relayer in that
-order:
+Start the stack, Redis first by dependency, then miner, then relayer:
 
 ```bash
-pocket-relay-miner miner validate --config miner.yaml
-pocket-relay-miner relayer validate --config relayer.yaml --check-stake
+SERVICE_ID="$SERVICE_ID" docker compose -f docker-compose.yaml up -d
+docker compose -f docker-compose.yaml ps
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/ready
+curl -s "http://127.0.0.1:8081/ready/$SERVICE_ID"
+curl -s http://127.0.0.1:9090/metrics | head
 ```
 
-The relayer ready endpoint answers 503 until the miner is running, then
-200. Confirm the per-service backend health state before staking.
+Expected: every service healthy, `/ready` answers 200 once the relayer
+can serve relays, and the per-service ready check shows your backend
+healthy. `/ready` answers 503 until the miner is running, so a relayer
+that never turns ready usually means the miner is not up. Scrape the
+relayer metrics on 9090 and the miner metrics on 9092. The
+pocket-relay-miner repository ships Grafana dashboards and a triage
+order for incidents.
 
 ### Publish the endpoint and stake the supplier
 
 The relayer speaks plain HTTP. Terminate TLS at a reverse proxy, Caddy,
 nginx, or a cloud load balancer, on a public https hostname with a
-publicly trusted certificate, and forward to the relayer listen address.
-That https hostname is the endpoint you stake. Plain HTTP and raw IP
-endpoints can be refused by gateways and fail the Service Audit. Do not
-add authentication at the proxy: every relay request is already signed.
+publicly trusted certificate, and forward to the relayer loopback port.
+`Caddyfile.example` is the complete Caddy shape. That https hostname is
+the endpoint you stake. Plain HTTP and raw IP endpoints can be refused by
+gateways and fail the Service Audit. Do not add authentication at the
+proxy: every relay request is already signed.
 
-Staking uses two accounts. The owner holds the stake. The operator signs
-relays and needs a small working balance for claim and proof fees.
-Non-custodial staking, owner separate from operator, is the production
-shape. Before staking, send any transaction from the operator account, for
-example a tiny self-transfer, so its public key is recorded on chain.
-Gateways reject responses from an operator whose key they cannot look up.
-Confirm the account record carries `public_key`:
+Before staking, record the operator public key on chain with a tiny
+self-transfer. Gateways reject responses from an operator whose key they
+cannot look up:
+
+```bash
+pocketd tx bank send "$OPERATOR_KEY" "$OPERATOR_ADDRESS" 1upokt \
+  --from "$OPERATOR_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
+  --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
+```
+
+Poll that transaction to commitment as in Part 6, then confirm the
+account record carries `public_key`. Until the transaction is in a
+block, the field is missing. Do not stake before it appears:
 
 ```bash
 pocketd query auth account "$OPERATOR_ADDRESS" --network=main -o json
 ```
 
-Write the stake config with the live minimum stake, your service, and the
-public endpoint. The `rpc_type` must match the card:
-
-```yaml
-owner_address: pokt1yourstakeowner
-operator_address: pokt1youroperator
-stake_amount: 59500000000upokt
-default_rev_share_percent:
-  pokt1yourstakeowner: 100
-services:
-  - service_id: text-fingerprint-your-unique-suffix
-    endpoints:
-      - publicly_exposed_url: https://relay.example.org
-        rpc_type: REST
-```
-
-Replace every placeholder, and re-read the live `min_stake` before
-staking. Then stake and verify:
+Fill in `supplier_stake_config.yaml`: owner address, operator address,
+the live `min_stake` as `stake_amount`, revenue share to the owner, your
+service ID, your https endpoint, and `rpc_type: REST` matching the card.
+Then stake, signing as the operator, and verify:
 
 ```bash
-pocketd tx supplier stake-supplier --config ./supplier_stake_config.yaml \
-  --from "$OPERATOR_KEY" --keyring-backend os \
-  --home "$HOME/.pocket-provider-main" --network=main \
+pocketd tx supplier stake-supplier \
+  --config ./supplier_stake_config.yaml \
+  --from "$OPERATOR_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
-pocketd query supplier show-supplier "$OPERATOR_ADDRESS" --network=main -o json
+pocketd query supplier show-supplier "$OPERATOR_ADDRESS" \
+  --network=main -o json
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  relayer relayer validate --config /config/relayer.yaml --check-stake
 ```
 
-The stake config lists every service the supplier serves. To add a service
-later, stake again with the full list and add the service to the relayer
-config at the same time. The new configuration becomes active at the
-start of the next session.
+The stake config lists every service the supplier serves. To add a
+service later, stake again with the full list and add the service to the
+relayer config at the same time, then restart the relayer. The new
+configuration becomes active at the start of the next session.
 
 ### Stake an application and test real relays
 
 Relays are paid by application stake, so end-to-end testing needs an
 application staked for your service. On Beta this is free. On Mainnet the
-minimum is 1,000 POKT locked as stake, queried live in evidence 08. The
-app config carries the stake amount and exactly one service ID:
-
-```yaml
-stake_amount: 1000000000upokt
-service_ids:
-  - text-fingerprint-your-unique-suffix
-```
+minimum is 1,000 POKT locked as stake, queried live in evidence 08.
+`app_stake_config.yaml` carries the stake amount and exactly one service
+ID. Stake it:
 
 ```bash
-pocketd tx application stake-application --config ./app_stake_config.yaml \
-  --from "$APP_KEY" --keyring-backend os \
-  --home "$HOME/.pocket-provider-main" --network=main \
+pocketd tx application stake-application \
+  --config ./app_stake_config.yaml \
+  --from "$APP_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
 Wait for the next session, then send relays with `pocket-ap`, the
 command-line relay client. It signs with the application key directly. No
 gateway and no delegation are needed, because an application is always a
-member of its own signing ring. Keep the application private key in the
-environment only, never in a file in this repo:
+member of its own signing ring:
 
 ```bash
 go install github.com/pokt-network/pocket-ap/cmd/pocket-ap@latest
 # or: brew install pokt-network/tap/pocket-ap
 ```
 
-Configure `pocket-ap` for your network, service ID, and `rest` rpc type.
-On Mainnet the network value is `main`. The application key comes from the
-environment, so the config carries no secret:
-
-```yaml
-# pocket-ap.yaml
-network: main
-listeners:
-  - addr: 127.0.0.1:8550
-    service_id: text-fingerprint-your-unique-suffix
-    rpc_type: rest
-apps: []
-```
-
-Then call the fingerprint endpoint through the protocol:
+Export the application key into the environment only. Never write it to a
+file in this repo, and unset it when you are done:
 
 ```bash
+APP_KEY_HEX="$(pocketd keys export "$APP_KEY" \
+  --unarmored-hex --unsafe \
+  --keyring-backend "$KEYRING_BACKEND" --home "$MAIN_HOME")"
 POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
   --config ./pocket-ap.yaml \
   --service "$SERVICE_ID" --rpc-type rest \
   -X POST --path /v1/fingerprint \
   -d '{"text": "Pocket Network"}' -v
+unset APP_KEY_HEX
 ```
 
 The answer must carry the same SHA-256 as Part 1. The `--compare` flag
@@ -908,11 +1144,12 @@ one on the network you submit for.
 
 ### Gateway operators, Service Audit, and listing
 
-Gateway operators configure services manually today. Publish a SAGE
-snippet in your operator docs so an operator can copy it: your service ID,
-type passthrough, `rpc_types: ["rest"]`, relay timeout 30s, and active
-health checks mirroring the card probes. Do not add a sync check or sync
-allowance. This is not a blockchain service.
+Gateway operators configure services manually today. Publish the SAGE
+snippet in `sage-service.yaml`, with your service ID substituted, in your
+operator docs so an operator can copy it: type passthrough,
+`rpc_types: ["rest"]`, relay timeout 30s, and active health checks
+mirroring the card probes. Do not add a sync check or sync allowance.
+This is not a blockchain service.
 
 Run the Service Audit against Mainnet before asking for any listing. It
 checks registration, a valid card under 4 KiB, API name uniqueness, the
@@ -945,32 +1182,38 @@ at the next session boundary, and sessions in flight keep the old price:
 ```bash
 pocketd tx service add-service "$SERVICE_ID" "$SERVICE_NAME" "$COMPUTE_UNITS" \
   --card-file "$CARD_FILE" \
-  --from provider-main --keyring-backend os --home "$HOME/.pocket-provider-main" \
-  --network=main \
+  --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
 Transfer ownership. The new owner immediately gains sole right to update
 the service and receives the owner's share of settlements from that
-point. This is not reversible by the old owner:
+point. The transfer is immediate and cannot be reversed except by the new
+owner transferring it back:
 
 ```bash
 pocketd tx service transfer-service "$SERVICE_ID" pokt1newowneraddress \
-  --from provider-main --keyring-backend os --home "$HOME/.pocket-provider-main" \
-  --network=main \
+  --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
-Restrict who may supply the service. The service is permissioned while
-the allowlist is non-empty. New stakes by unlisted suppliers are rejected
-at once. Already-staked unlisted suppliers are deactivated at a session
-boundary, never mid-session. At most 100 entries per update:
+Restrict who may supply the service. Entries may be supplier owner or
+operator addresses, in canonical lowercase bech32. At most 100 entries
+combined across `--add` and `--remove` in one update. The service is
+permissioned while the allowlist is non-empty, and new stakes by unlisted
+suppliers are rejected at once. Already-staked unlisted suppliers are
+deactivated for the service at the second session start after the first
+entry is added to an open service, so finish the list within the current
+session, and at the next session start after a later removal. Current
+sessions are never affected:
 
 ```bash
 pocketd tx service update-supplier-allowlist "$SERVICE_ID" \
   --add pokt1supplierone,pokt1suppliertwo \
-  --from provider-main --keyring-backend os --home "$HOME/.pocket-provider-main" \
-  --network=main \
+  --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
+  --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 pocketd query service supplier-allowlist "$SERVICE_ID" --network=main -o json
 ```
@@ -995,8 +1238,9 @@ historical, and their results are re-queried live in later evidence.
   name claim check, compute-unit distribution.
 - `evidence/04-card-validation.txt`: reader card generation, validation of
   the registered and generated cards, card sizes.
-- `evidence/05-faucet-and-balance.txt`: key creation handling without
-  exposing the mnemonic, faucet grant, balance arithmetic.
+- `evidence/05-faucet-and-balance.txt`: author signer key name `provider`,
+  mnemonic discarded and never captured with the keyring-retention warning,
+  faucet grant, balance arithmetic.
 - `evidence/06-registration-broadcast.txt`: the historical broadcast
   command, with the sandbox node flag and fixed-fee pattern explained.
 - `evidence/07-service-live.txt`: registration transaction re-queried,
@@ -1004,13 +1248,18 @@ historical, and their results are re-queried live in later evidence.
 - `evidence/08-mainnet-params.txt`: live Mainnet parameters, read only.
 - `evidence/09-verify-script-run.txt`: `verify.sh` against the live Beta
   service.
-- `evidence/10-script-guard-tests.txt`: Mainnet keyring refusal,
-  confirmation gate, taken-ID refusal, dry run, and verify failure tests,
-  run against a fake pocketd so nothing broadcasts.
+- `evidence/10-script-guard-tests.txt`: fail-closed ID check, Mainnet
+  keyring refusal, confirmation gate, fee gate by operation, input
+  validation, taken-ID refusal, owner update, dry run, make-card refusal,
+  check-api-name pagination and fail-closed parsing, and verify failure
+  tests, run against a fake pocketd so nothing broadcasts.
 - `evidence/11-clean-reproduction.txt`: backend tests, script tests, and
   live verification from a fresh copy of the repo.
 - `evidence/12-pricing.txt`: cost-per-relay arithmetic from the live
-  shared parameters.
+  shared parameters, with the executable command recorded.
+- `evidence/13-deploy-config-validation.txt`: the shipped `examples/deploy/`
+  miner and relayer configs validated with the pocket-relay-miner v0.1.6
+  binary against Mainnet endpoints, with a throwaway key.
 
 Run the tests yourself:
 
@@ -1023,7 +1272,10 @@ bash tests/test_scripts.sh
 The first two need no network and no pocketd. The third queries the live
 Beta service and fails, rather than skipping, if pocketd is missing. CI
 runs the backend and script tests on Ubuntu and macOS across Python 3.10
-and 3.12.
+and 3.12, syntax-checks each shell script separately, runs `verify.sh`
+against a fake pocketd, checks make-card refusal of invalid URLs and
+dates, and validates the generated and registered cards with a
+checksum-verified pocketd.
 
 ## Sources
 
@@ -1045,6 +1297,8 @@ and 3.12.
 - Beta faucet: https://faucet.beta.pocket.network
 - pocketd v0.1.37 release checksum:
   https://github.com/pokt-network/poktroll/releases/download/v0.1.37/release_checksum
+- HA RelayMiner repository and deployment runbooks:
+  https://github.com/pokt-network/pocket-relay-miner
 
 ## License
 

@@ -1,0 +1,12 @@
+# Replace every placeholder. Re-read the live supplier min_stake first:
+# pocketd query supplier params --network=main -o json
+owner_address: pokt1replacewithstakeowneraddress
+operator_address: pokt1replacewithoperatoraddress
+stake_amount: 59500000000upokt
+default_rev_share_percent:
+  pokt1replacewithstakeowneraddress: 100
+services:
+  - service_id: REPLACE_WITH_YOUR_SERVICE_ID
+    endpoints:
+      - publicly_exposed_url: https://relay.example.org
+        rpc_type: REST

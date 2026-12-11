@@ -1,0 +1,105 @@
+# Complete Mainnet supplier stack: backend, Redis, miner, relayer.
+# Before starting:
+#   1. Replace REPLACE_WITH_YOUR_SERVICE_ID in relayer.yaml,
+#      supplier_stake_config.yaml, app_stake_config.yaml, pocket-ap.yaml,
+#      and sage-service.yaml with your registered service ID.
+#   2. Create supplier-keys.yaml next to this file, mode 0600, containing
+#      only your operator key. It is git-ignored. Never commit it.
+#   3. Set SERVICE_ID in your shell to the same service ID.
+# Start: docker compose -f examples/deploy/docker-compose.yaml up -d
+# Relayer and miner run the same pinned image version, v0.1.6.
+services:
+  backend:
+    image: python:3.12-slim
+    command: ["python3", "/app/backend.py"]
+    volumes:
+      - ../backend.py:/app/backend.py:ro
+    environment:
+      SERVICE_ID: "${SERVICE_ID:?set SERVICE_ID to your registered service ID}"
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MAX_BODY_BYTES: "1000000"
+      MAX_CONCURRENT_REQUESTS: "64"
+      SOCKET_TIMEOUT_SECONDS: "10"
+      # No per-IP rate limit here: behind the RelayMiner every relay
+      # arrives from one address, so a per-IP limit would cap the whole
+      # service. Limit at the reverse proxy or RelayMiner instead.
+      RATE_LIMIT_PER_MINUTE: "0"
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.10.1-alpine
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-data:/data
+    mem_limit: 4g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  miner:
+    image: ghcr.io/pokt-network/pocket-relay-miner:v0.1.6
+    command: ["miner", "--config", "/config/miner.yaml"]
+    volumes:
+      - ./miner.yaml:/config/miner.yaml:ro
+      - ./supplier-keys.yaml:/keys/supplier-keys.yaml:ro
+    mem_limit: 4g
+    cpus: 2
+    environment:
+      GOMEMLIMIT: 3600MiB
+      GOMAXPROCS: "2"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9092/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: on-failure
+
+  relayer:
+    image: ghcr.io/pokt-network/pocket-relay-miner:v0.1.6
+    command: ["relayer", "--config", "/config/relayer.yaml"]
+    volumes:
+      - ./relayer.yaml:/config/relayer.yaml:ro
+      - ./supplier-keys.yaml:/keys/supplier-keys.yaml:ro
+    ports:
+      # Loopback only. Your TLS reverse proxy forwards public traffic here.
+      - "127.0.0.1:8180:8080"
+      # Ready and metrics endpoints, loopback only for scraping and checks.
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:9090:9090"
+    mem_limit: 2g
+    cpus: 2
+    environment:
+      GOMEMLIMIT: 1800MiB
+      GOMAXPROCS: "2"
+    depends_on:
+      redis:
+        condition: service_healthy
+      miner:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  redis-data:

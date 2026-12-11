@@ -1,20 +1,19 @@
 # Evidence 12: pricing arithmetic from live shared parameters
 
-Formula from the registration guide: cost per relay in upokt equals
-compute_units_per_relay times compute_units_to_tokens_multiplier
-divided by compute_unit_cost_granularity. Multipliers below are the
-live values queried 2026-12-11 in evidence 03 and 08: Beta 40000,
-Mainnet 200000, granularity 1000000 on both. At 500 compute units a
-relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times
-more in token terms, because the multiplier differs.
+Formula from the registration guide: cost per relay in upokt equals compute_units_per_relay times compute_units_to_tokens_multiplier divided by compute_unit_cost_granularity. Multipliers are the live values queried in evidence 03 and 08: Beta 40000, Mainnet 200000, granularity 1000000 on both. At 500 compute units a relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times more in token terms, because the multiplier differs. The command below is executable exactly as recorded.
 
 ## Cost per relay by compute units
 
 Date: 2026-12-11
-Command: python3 pricing calculation from the live parameters
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 -c 'for network, multiplier in [('"'"'beta'"'"',40000),('"'"'main'"'"',200000)]:
+    for units in [500,1000,5000,50000]:
+        upokt = units * multiplier // 1000000
+        print(network, units, '"'"'compute units ->'"'"', upokt, '"'"'upokt ='"'"', upokt/1000000, '"'"'POKT per relay'"'"')
+'
 Exit status: 0
-
-Raw output:
+Raw stdout:
 beta 500 compute units -> 20 upokt = 2e-05 POKT per relay
 beta 1000 compute units -> 40 upokt = 4e-05 POKT per relay
 beta 5000 compute units -> 200 upokt = 0.0002 POKT per relay
@@ -23,3 +22,5 @@ main 500 compute units -> 100 upokt = 0.0001 POKT per relay
 main 1000 compute units -> 200 upokt = 0.0002 POKT per relay
 main 5000 compute units -> 1000 upokt = 0.001 POKT per relay
 main 50000 compute units -> 10000 upokt = 0.01 POKT per relay
+Raw stderr:
+(empty)

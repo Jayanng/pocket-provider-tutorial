@@ -1,44 +1,87 @@
 # Evidence 11: clean reproduction from a fresh copy
 
-The repo was copied to a fresh directory without .git, build
-output, or caches. Backend tests, script guard tests, and the live
-Beta verification ran there. The live verification needs network
-access and pocketd; in this sandbox it used POCKETD_BIN and the
-local RPC forwarder. A normal machine uses pocketd on PATH and
-omits the node override.
+The repo working tree was copied to /tmp/pocket-provider-clean-repro without .git, build output, caches, or any supplier-keys.yaml. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override.
 
 ## Backend tests in a fresh copy
 
 Date: 2026-12-11
-Command: python3 -m unittest discover -s tests
+Working directory: /tmp/pocket-provider-clean-repro
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 -m unittest discover -s tests
 Exit status: 0
-
-Raw output:
-.{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.17}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.468}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.79}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.223}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.377}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.468}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.461}
-.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.31}
-.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.329}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.388}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.178}
-.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.25}
-.
+Raw stdout:
+(empty)
+Raw stderr:
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.406}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.439}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.156}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.43}
+.{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.271}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.25}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.407}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.187}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.54}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.149}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.183}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.274}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.127}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.146}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.254}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.212}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.58}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.281}
+.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.274}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.465}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.132}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.651}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.69}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.201}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.332}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.235}
+.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.266}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.307}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.262}
+.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.213}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.171}
+.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.126}
+...{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.402}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.379}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.152}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.152}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.138}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.126}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.162}
+...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.281}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.191}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.229}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.128}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.11}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.236}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.095}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.22}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.2}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.258}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.233}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.266}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.149}
+.{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.39}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.167}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.094}
+..
 ----------------------------------------------------------------------
-Ran 14 tests in 1.068s
+Ran 30 tests in 4.127s
 
 OK
 
 ## Script tests in a fresh copy
 
 Date: 2026-12-11
-Command: bash tests/test_scripts.sh
+Working directory: /tmp/pocket-provider-clean-repro
+Environment: inherited, no overrides
+Argv: bash tests/test_scripts.sh
 Exit status: 0
-
-Raw output:
+Raw stdout:
 ok: missing SERVICE_ID refused
 ok: mainnet test keyring refused
 ok: mainnet test keyring refused before any pocketd call
@@ -51,22 +94,135 @@ ok: guide gas pattern used
 ok: mainnet wrong confirmation refused
 ok: no broadcast after a wrong confirmation
 ok: taken ID refused
+ok: taken ID broadcast nothing
 ok: owner update succeeds
 ok: dry run succeeds
 ok: dry run broadcast nothing
+ok: show-service unavailable refused
+ok: show-service unavailable broadcast nothing
+ok: show-service unavailable does not announce a free ID
+ok: show-service timeout refused
+ok: show-service timeout broadcast nothing
+ok: show-service timeout does not announce a free ID
+ok: show-service malformed refused
+ok: show-service malformed broadcast nothing
+ok: show-service malformed does not announce a free ID
+ok: show-service missing-owner refused
+ok: show-service missing-owner broadcast nothing
+ok: show-service missing-owner does not announce a free ID
+ok: show-service missing-id refused
+ok: show-service missing-id broadcast nothing
+ok: show-service missing-id does not announce a free ID
+ok: show-service wrong-id refused
+ok: show-service wrong-id broadcast nothing
+ok: show-service wrong-id does not announce a free ID
+ok: show-service garbage-success refused
+ok: show-service garbage-success broadcast nothing
+ok: show-service garbage-success does not announce a free ID
+ok: explicit NotFound on stdout registers
+ok: explicit NotFound announces a free ID
+ok: new service with 2000000 upokt refused
+ok: new service short balance broadcast nothing
+ok: owner update with 2000000 upokt succeeds
+ok: dry run new service with 2000000 upokt succeeds
+ok: dry run small balance broadcast nothing
+ok: dry run small balance reached generate-only
+ok: dry run below the 1 POKT buffer refused
+ok: dry run below buffer broadcast nothing
+ok: params malformed refused
+ok: params malformed broadcast nothing
+ok: params garbage refused
+ok: params garbage broadcast nothing
+ok: params bad-amount refused
+ok: params bad-amount broadcast nothing
+ok: balance malformed refused
+ok: balance malformed broadcast nothing
+ok: balance garbage refused
+ok: balance garbage broadcast nothing
+ok: balance bad-amount refused
+ok: balance bad-amount broadcast nothing
+ok: huge COMPUTE_UNITS refused
+ok: huge COMPUTE_UNITS refused before any pocketd call
+ok: huge COMPUTE_UNITS shows no overflow error
+ok: zero COMPUTE_UNITS refused
+ok: zero COMPUTE_UNITS refused before any pocketd call
+ok: leading zero COMPUTE_UNITS refused
+ok: leading zero COMPUTE_UNITS refused before pocketd
+ok: over maximum COMPUTE_UNITS refused
+ok: over maximum COMPUTE_UNITS refused before pocketd
+ok: flag-like SERVICE_NAME refused
+ok: flag-like SERVICE_NAME refused before pocketd
+ok: overlong SERVICE_NAME refused
+ok: overlong SERVICE_NAME refused before pocketd
+ok: bad character SERVICE_NAME refused
+ok: bad character SERVICE_NAME refused before pocketd
+ok: newline SERVICE_NAME refused
+ok: newline SERVICE_NAME refused before pocketd
+ok: flag-like SERVICE_ID refused
+ok: flag-like SERVICE_ID refused before pocketd
+ok: flag-like API_NAME refused
+ok: flag-like API_NAME refused before pocketd
+ok: non kebab API_NAME refused
+ok: non kebab API_NAME refused before pocketd
+ok: flag-like KEY refused
+ok: flag-like KEY refused before pocketd
+ok: space in KEY refused
+ok: space in KEY refused before pocketd
 ok: verify without pocketd fails
 ok: verify custom ID without owner fails
 ok: make-card refuses http docs URL
 ok: make-card refuses bad API name
+ok: make-card refuses bare https://
+ok: make-card refuses a space in the URL
+ok: make-card refuses a quote injection URL
+ok: make-card refuses localhost
+ok: make-card refuses URL credentials
+ok: make-card refuses an out of range port
+ok: make-card refuses a backslash URL
+ok: make-card refuses an impossible date
+ok: make-card refuses a non-date updated value
+ok: make-card refuses a short date format
+ok: make-card README example succeeds
+ok: make-card README example fields exact and size under 4 KiB
+ok: check-api-name finds claimant on second page
+ok: check-api-name names the second page claimant
+ok: check-api-name requested the second page by offset
+ok: check-api-name free across pages
+ok: check-api-name reports free across pages
+ok: check-api-name counts services without a card
+ok: check-api-name allows the owner's own claim
+ok: check-api-name absent metadata and missing apis claim nothing
+ok: check-api-name counts the metadata-free service
+ok: check-api-name malformed-card exits 2
+ok: check-api-name malformed-card never reports free
+ok: check-api-name card-not-json exits 2
+ok: check-api-name card-not-json never reports free
+ok: check-api-name apis-not-list exits 2
+ok: check-api-name apis-not-list never reports free
+ok: check-api-name apis-not-strings exits 2
+ok: check-api-name apis-not-strings never reports free
+ok: check-api-name missing-id exits 2
+ok: check-api-name missing-id never reports free
+ok: check-api-name short-total exits 2
+ok: check-api-name short-total never reports free
+ok: check-api-name duplicate-page exits 2
+ok: check-api-name duplicate-page never reports free
+ok: check-api-name top-malformed exits 2
+ok: check-api-name top-malformed never reports free
+ok: check-api-name bad-total exits 2
+ok: check-api-name bad-total never reports free
 PASS: all script tests passed
+Raw stderr:
+(empty)
 
 ## Live verification from a fresh copy
 
 Date: 2026-12-11
-Command: ./examples/verify.sh
+Working directory: /tmp/pocket-provider-clean-repro
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Argv: ./examples/verify.sh
 Exit status: 0
-
-Raw output:
+Raw stdout:
 == identity ==
 {"service": "text-fingerprint-v1", "version": "0.2.0"}
 identity ok: text-fingerprint-v1 0.2.0
@@ -88,3 +244,5 @@ on-chain record ok: {'id': 'text-fingerprint-v1', 'name': 'Text Fingerprint', 'c
 cmp: examples/card.json and the on-chain card are byte identical
 sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
 PASS: backend, identity, health, fingerprint, and on-chain record verified
+Raw stderr:
+(empty)

@@ -1,13 +1,15 @@
 # Evidence 03: Beta parameters, taken ID, API name, price distribution
 
+Live Beta queries from the author's sandbox. The --node flag points at a local RPC forwarder; a normal machine omits it.
+
 ## Beta service params
 
 Date: 2026-12-11
-Command: pocketd query service params --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query service params --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 {
   "params": {
     "add_service_fee": {
@@ -17,15 +19,18 @@ Raw output:
     "target_num_relays": "100000"
   }
 }
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
 ## Beta shared params
 
 Date: 2026-12-11
-Command: pocketd query shared params --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query shared params --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 {
   "params": {
     "num_blocks_per_session": "20",
@@ -43,35 +48,44 @@ Raw output:
     "session_number_at_anchor": "9245"
   }
 }
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
 ## Beta supplier params
 
 Date: 2026-12-11
-Command: pocketd query supplier params --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query supplier params --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 {"params":{"min_stake":{"denom":"upokt","amount":"59500000000"},"staking_fee":{"denom":"upokt","amount":"1"},"min_stake_included_services":"1","stake_per_additional_service":{"denom":"upokt","amount":"0"}}}
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
 ## Beta application params
 
 Date: 2026-12-11
-Command: pocketd query application params --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query application params --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 {"params":{"max_delegated_gateways":"7","min_stake":{"denom":"upokt","amount":"1000000000"}}}
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
 ## The author's ID is now taken on Beta
 
 Date: 2026-12-11
-Command: pocketd query service show-service text-fingerprint-v1 --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query service show-service text-fingerprint-v1 --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 {
   "service": {
     "id": "text-fingerprint-v1",
@@ -83,38 +97,67 @@ Raw output:
     }
   }
 }
+Raw stderr:
+(empty)
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
-## Historical pre-registration ID check
+## Historical pre-registration ID check, summary of the build record
 
 Date: 2026-12-11, before registration
-Command: pocketd query service show-service text-fingerprint-v1 --network=beta -o json
-Exit status: 1
+Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file.
+Summary: querying text-fingerprint-v1 on Beta before registration returned exit status 1 with an explicit NotFound error, service not found. That was true before the author registered the ID. It is not what a reader gets now: the query above shows the ID registered to the author. Readers check their own chosen ID and expect explicit NotFound for that ID before registering.
 
-Raw output:
-Error: rpc error: code = NotFound desc = service not found: text-fingerprint-v1: key not found
-
-That NotFound result was true before the author registered the ID.
-It is not what a reader gets now. The query above shows the ID
-registered to the author. Readers check their own chosen ID and
-expect NotFound for that ID before registering.
-
-## API name claim check on Beta
+## API name claim check on Beta, full registry with pagination
 
 Date: 2026-12-11
-Command: python3 examples/check-api-name.py text-fingerprint-api --network beta --allow-service text-fingerprint-v1
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Argv: /usr/bin/python3 examples/check-api-name.py text-fingerprint-api --network beta --allow-service text-fingerprint-v1
 Exit status: 0
-
-Raw output:
-checked 144 services on beta; text-fingerprint-api claimed by: ['text-fingerprint-v1']
+Raw stdout:
+checked 144 services on beta (15 without a card); text-fingerprint-api claimed by: ['text-fingerprint-v1']
 ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
+Raw stderr:
+(empty)
 
 ## Compute-unit distribution across registered services
 
 Date: 2026-12-11
-Command: pocketd query service all-services --page-limit 1000 on beta and main, summarized by percentile
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Argv: /usr/bin/python3 -c '
+import json, os, subprocess, sys
+pocketd = os.environ["POCKETD_BIN"]
+def all_services(network, node):
+    services, offset = [], 0
+    while True:
+        cmd = [pocketd, "query", "service", "all-services", f"--network={network}",
+               "--page-limit", "1000", "--page-offset", str(offset),
+               "--dehydrated=true", "-o", "json"]
+        if node: cmd.append(f"--node={node}")
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if out.returncode != 0:
+            print(out.stderr, file=sys.stderr); raise SystemExit(1)
+        page = json.loads(out.stdout)["service"]
+        services.extend(page)
+        if len(page) < 1000: return services
+        offset += len(page)
+def pct(sorted_vals, q):
+    import math
+    idx = max(0, math.ceil(q * len(sorted_vals)) - 1)
+    return sorted_vals[idx]
+for network, node in [("beta", os.environ.get("POCKETD_NODE","")), ("main", "")]:
+    vals = sorted(int(s["compute_units_per_relay"]) for s in all_services(network, node))
+    print(network, "services", len(vals), "min", vals[0], "p10", pct(vals,.10),
+          "p25", pct(vals,.25), "median", pct(vals,.50), "p75", pct(vals,.75),
+          "p95", pct(vals,.95), "max", vals[-1],
+          "at_or_below_500", sum(1 for v in vals if v<=500),
+          "exactly_500", sum(1 for v in vals if v==500))
+'
 Exit status: 0
-Note: Summary computed from the raw all-services output on 2026-12-11.
-
-Raw output:
+Raw stdout:
 beta services 144 min 1 p10 500 p25 1000 median 50000 p75 50000 p95 100000 max 500000 at_or_below_500 27 exactly_500 17
 main services 282 min 1 p10 889 p25 1579 median 5000 p75 100000 p95 100000 max 500000 at_or_below_500 18 exactly_500 0
+Raw stderr:
+(empty)
+Method: every service is read with page-limit 1000 and increasing page-offset until a short page, so registries larger than one page are fully counted. Percentiles use the nearest-rank method. Beta queries carry the sandbox --node forwarder. Mainnet queries use the public endpoints.

@@ -5,6 +5,12 @@ Every placeholder must be replaced before the card is registered. The
 identity probe in the generated card pins the backend to your service ID,
 so the ID, the API name, and the backend SERVICE_ID must all agree.
 
+URLs must be public https URLs: a real hostname with a dot and an
+alphabetic top level domain of at least two letters, no username or
+password, no whitespace or control characters, and no quote or JSON
+syntax characters. Localhost and bare https:// are refused. The
+--updated value must be a real calendar date in YYYY-MM-DD form.
+
 Example:
     python3 examples/make-card.py \
       --service-id text-fingerprint-your-unique-suffix \
@@ -23,11 +29,84 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "examples" / "card.template.json"
-ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,42}$")
+ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,41}$")
 API_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+PLACEHOLDER_PATTERN = re.compile(r"__[A-Za-z0-9_]+__")
+LABEL_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+TLD_PATTERN = re.compile(r"^[a-z]{2,}$")
+FORBIDDEN_URL_CHARS = set('"<>\\{}|^`')
+
+
+def validate_url(parser, label, url):
+    """Refuse anything that is not a clean public https URL."""
+    def refuse(reason):
+        parser.error(f"--{label} {reason}: {url!r}")
+
+    if not url or url != url.strip():
+        refuse("must be an https URL with no surrounding whitespace")
+    for char in url:
+        if ord(char) <= 32 or ord(char) == 127:
+            refuse("must not contain whitespace or control characters")
+        if char in FORBIDDEN_URL_CHARS:
+            refuse(f"must not contain the character {char!r}")
+    if not url.startswith("https://"):
+        refuse("must be an https URL")
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        refuse("is not a parseable URL")
+    if parts.scheme != "https":
+        refuse("must be an https URL")
+    if not parts.netloc:
+        refuse("must name a host, for example https://example.org/docs")
+    if "@" in parts.netloc:
+        refuse("must not contain a username or password")
+    try:
+        username = parts.username
+        password = parts.password
+        hostname = parts.hostname
+        port = parts.port
+    except ValueError:
+        refuse("has an invalid host or port")
+    if username or password:
+        refuse("must not contain a username or password")
+    if not hostname:
+        refuse("must name a host, for example https://example.org/docs")
+    if len(hostname) > 253:
+        refuse("has a hostname longer than 253 characters")
+    labels = hostname.split(".")
+    if len(labels) < 2:
+        refuse(
+            "must use a public hostname with a dot and a top level "
+            "domain, for example example.org; localhost is refused"
+        )
+    for label_part in labels:
+        if not 1 <= len(label_part) <= 63 or not LABEL_PATTERN.fullmatch(
+            label_part
+        ):
+            refuse(f"has an invalid hostname label {label_part!r}")
+    if not TLD_PATTERN.fullmatch(labels[-1]):
+        refuse("must end in an alphabetic top level domain of 2 or more letters")
+    if port is not None and not 1 <= port <= 65535:
+        refuse("has a port outside 1 to 65535")
+    return url
+
+
+def validate_updated(parser, value):
+    if not DATE_PATTERN.fullmatch(value):
+        parser.error("--updated must be a date in YYYY-MM-DD form")
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except ValueError:
+        parser.error(f"--updated is not a real calendar date: {value!r}")
+    if parsed.isoformat() != value:
+        parser.error("--updated must be a date in YYYY-MM-DD form")
+    return value
 
 
 def main():
@@ -47,47 +126,104 @@ def main():
 
     if not ID_PATTERN.fullmatch(args.service_id):
         parser.error(
-            "service ID must be 1 to 42 characters using letters, digits, "
-            "hyphens, or underscores"
+            "service ID must be 1 to 42 characters, start with a letter "
+            "or digit, and then use letters, digits, hyphens, or "
+            "underscores"
         )
     if not API_PATTERN.fullmatch(args.api_name):
         parser.error("API name must be lowercase kebab-case")
-    for label, url in (
-        ("docs-url", args.docs_url),
-        ("spec-url", args.spec_url),
-        ("operator-docs-url", args.operator_docs_url),
-    ):
-        if not url.startswith("https://"):
-            parser.error(f"--{label} must be an https URL")
+    docs_url = validate_url(parser, "docs-url", args.docs_url)
+    spec_url = validate_url(parser, "spec-url", args.spec_url)
+    operator_docs_url = validate_url(
+        parser, "operator-docs-url", args.operator_docs_url
+    )
+    updated = validate_updated(parser, args.updated)
 
-    card = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    try:
+        card = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"error: could not read the card template: {exc}", file=sys.stderr)
+        return 1
+    if not isinstance(card, dict):
+        print("error: card template is not a JSON object", file=sys.stderr)
+        return 1
+
+    # Assign parsed JSON fields. Never splice caller values into raw JSON
+    # text, so a value can never break out of its field.
+    specs = card.get("specs")
+    serving = card.get("serving")
+    if (
+        not isinstance(specs, list)
+        or not specs
+        or not isinstance(specs[0], dict)
+        or not isinstance(serving, dict)
+        or not isinstance(serving.get("healthcheck"), list)
+    ):
+        print("error: card template has an unexpected shape", file=sys.stderr)
+        return 1
+    identity_probes = [
+        probe
+        for probe in serving["healthcheck"]
+        if isinstance(probe, dict)
+        and isinstance(probe.get("request"), dict)
+        and probe["request"].get("path") == "/v1/version"
+        and isinstance(probe.get("expect"), dict)
+    ]
+    if len(identity_probes) != 1:
+        print(
+            "error: card template must carry exactly one identity probe",
+            file=sys.stderr,
+        )
+        return 1
+
+    card["apis"] = [args.api_name]
+    card["docs"] = docs_url
+    specs[0]["api"] = args.api_name
+    specs[0]["url"] = spec_url
+    serving["docs"] = operator_docs_url
+    identity_probes[0]["expect"]["matches"] = f"^{args.service_id}$"
+    card["updated"] = updated
+
     text = json.dumps(card, indent=4, sort_keys=True)
-    replacements = {
-        "__SERVICE_ID__": args.service_id,
-        "__API_NAME__": args.api_name,
-        "__DOCS_URL__": args.docs_url,
-        "__SPEC_URL__": args.spec_url,
-        "__OPERATOR_DOCS_URL__": args.operator_docs_url,
-        "__UPDATED_DATE__": args.updated,
-    }
-    for placeholder, value in replacements.items():
-        text = text.replace(placeholder, value)
-    if "__" in text:
-        print("error: unreplaced placeholder remains in the card", file=sys.stderr)
+    leftover = PLACEHOLDER_PATTERN.search(text)
+    if leftover:
+        print(
+            f"error: unreplaced placeholder {leftover.group(0)} remains "
+            "in the card",
+            file=sys.stderr,
+        )
         return 1
     parsed = json.loads(text)
-    if parsed["apis"] != [args.api_name]:
-        print("error: generated card API name mismatch", file=sys.stderr)
-        return 1
-    identity = parsed["serving"]["healthcheck"][0]["expect"]["matches"]
-    if identity != f"^{args.service_id}$":
+    checks = (
+        (parsed.get("apis"), [args.api_name], "apis"),
+        (parsed.get("docs"), docs_url, "docs"),
+        (parsed["specs"][0].get("api"), args.api_name, "specs[0].api"),
+        (parsed["specs"][0].get("url"), spec_url, "specs[0].url"),
+        (parsed["serving"].get("docs"), operator_docs_url, "serving.docs"),
+        (parsed.get("updated"), updated, "updated"),
+    )
+    for actual, expected, field in checks:
+        if actual != expected:
+            print(
+                f"error: generated card field {field} is {actual!r}, "
+                f"expected {expected!r}",
+                file=sys.stderr,
+            )
+            return 1
+    identity = [
+        probe
+        for probe in parsed["serving"]["healthcheck"]
+        if probe.get("request", {}).get("path") == "/v1/version"
+    ]
+    if identity[0]["expect"].get("matches") != f"^{args.service_id}$":
         print("error: generated card identity probe mismatch", file=sys.stderr)
         return 1
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(text + "\n", encoding="utf-8")
-    size = len((text + "\n").encode("utf-8"))
+    rendered = text + "\n"
+    output.write_text(rendered, encoding="utf-8")
+    size = len(rendered.encode("utf-8"))
     print(f"wrote {output} for {args.service_id}, {size} bytes")
     if size >= 4096:
         print(

@@ -1,47 +1,56 @@
 # Evidence 04: card generation and validation
 
-examples/card.json is the card registered on Beta for
-text-fingerprint-v1, byte for byte. The generated reader card adds
-an identity probe, a functional probe, a machine-readable spec
-link, and operator docs. Publishing a changed card for an existing
-service takes an update transaction, gas only.
+examples/card.json is the card registered on Beta for text-fingerprint-v1, byte for byte. The generated reader card adds an identity probe, a functional probe, a machine-readable spec link, and operator docs. Publishing a changed card for an existing service takes an update transaction, gas only.
 
-## Generate a reader card
+## Generate the README example reader card to build/card.json
 
 Date: 2026-12-11
-Command: python3 examples/make-card.py --service-id text-fingerprint-example-reader --api-name text-fingerprint-example-reader-api --docs-url https://example.org/text-fingerprint/docs --spec-url https://example.org/text-fingerprint/openapi/v1/openapi.json --operator-docs-url https://example.org/text-fingerprint/operators
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-your-unique-suffix --api-name text-fingerprint-your-unique-suffix-api --docs-url https://example.org/text-fingerprint/docs --spec-url https://example.org/text-fingerprint/openapi/v1/openapi.json --operator-docs-url https://example.org/text-fingerprint/operators --output build/card.json
 Exit status: 0
-Note: example.org URLs are placeholders. A reader uses their own published docs and spec URLs.
-
-Raw output:
-wrote /home/hatch/workspace/.scratch-pocketd/reader-card.json for text-fingerprint-example-reader, 3639 bytes
-validate it: pocketd tx service validate-card /home/hatch/workspace/.scratch-pocketd/reader-card.json
+Raw stdout:
+wrote build/card.json for text-fingerprint-your-unique-suffix, 3731 bytes
+validate it: pocketd tx service validate-card build/card.json
+Raw stderr:
+(empty)
+Note: example.org URLs are placeholders. A reader uses their own published docs and spec URLs. The generated file is build/card.json, the same path validated below and used as CARD_FILE in the README.
 
 ## Validate the registered card
 
 Date: 2026-12-11
-Command: pocketd tx service validate-card examples/card.json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd tx service validate-card examples/card.json
 Exit status: 0
-
-Raw output:
+Raw stdout:
 ✅ valid service card: pocket-service-card/v1, 1403 bytes (onchain max 262144)
+Raw stderr:
+(empty)
 
-## Validate the generated reader card
+## Validate the generated reader card at the same path
 
 Date: 2026-12-11
-Command: pocketd tx service validate-card build/card.json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd tx service validate-card build/card.json
 Exit status: 0
-
-Raw output:
-✅ valid service card: pocket-service-card/v1, 3639 bytes (onchain max 262144)
+Raw stdout:
+✅ valid service card: pocket-service-card/v1, 3731 bytes (onchain max 262144)
+Raw stderr:
+(empty)
 
 ## Card sizes
 
 Date: 2026-12-11
-Command: wc -c examples/card.json examples/card.template.json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: wc -c examples/card.json build/card.json examples/card.template.json
 Exit status: 0
-
-Raw output:
+Raw stdout:
 1403 examples/card.json
-3480 examples/card.template.json
-4883 total
+3731 build/card.json
+3560 examples/card.template.json
+8694 total
+Raw stderr:
+(empty)

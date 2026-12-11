@@ -1,0 +1,6 @@
+# TLS reverse proxy example. Replace the hostname with yours, point its
+# DNS at this host, and Caddy obtains a publicly trusted certificate.
+# No authentication: every relay request is already signed.
+relay.example.org {
+    reverse_proxy 127.0.0.1:8180
+}

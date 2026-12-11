@@ -3,7 +3,14 @@
 
 The Service Audit fails a duplicate API name, so check yours on the network
 you will register on before you fund anything. This reads every service
-card on the network with pocketd and decodes the apis[] claims.
+card on the network with pocketd and decodes the apis[] claims. It pages
+through the whole registry with --page-offset, 1000 services at a time by
+default, and never reports a name free from a partial registry.
+
+Malformed registry data fails closed with exit code 2: a service record
+without an id, a card that is not valid base64 JSON, an apis field that
+is not a list of strings, or pagination that does not add up. A service
+with no card at all claims nothing; those are counted and reported.
 
 Example:
     python3 examples/check-api-name.py text-fingerprint-your-suffix-api \
@@ -11,14 +18,233 @@ Example:
 
 Exit code 0 means the name is unclaimed, or claimed only by --allow-service.
 Exit code 1 means another service claims it. Exit code 2 means the check
-itself could not run.
+itself could not run or could not trust the registry data.
 """
 import argparse
 import base64
+import binascii
 import json
 import os
+import re
 import subprocess
 import sys
+
+API_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MAX_PAGES = 10000
+
+
+class CheckError(Exception):
+    """Registry data or pocketd output that must fail closed."""
+
+
+def fetch_page(args, offset):
+    command = [
+        args.pocketd,
+        "query",
+        "service",
+        "all-services",
+        f"--network={args.network}",
+        "--page-limit",
+        str(args.page_limit),
+        "--page-offset",
+        str(offset),
+        "--dehydrated=false",
+        "-o",
+        "json",
+    ]
+    if args.node:
+        command.append(f"--node={args.node}")
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, timeout=180
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CheckError(f"could not run pocketd: {exc}")
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise CheckError(
+            f"pocketd all-services failed at page offset {offset} "
+            f"with exit {result.returncode}: {detail[:500]}"
+        )
+    try:
+        document = json.loads(result.stdout)
+    except ValueError:
+        raise CheckError(
+            f"pocketd all-services returned malformed JSON at page "
+            f"offset {offset}"
+        )
+    if not isinstance(document, dict):
+        raise CheckError("pocketd all-services output is not a JSON object")
+    services = document.get("service")
+    if not isinstance(services, list):
+        raise CheckError("pocketd all-services output has no service list")
+    if len(services) > args.page_limit:
+        raise CheckError(
+            f"pocketd returned {len(services)} services for a page limit "
+            f"of {args.page_limit}"
+        )
+    total = None
+    next_key = None
+    next_key_present = False
+    if "pagination" in document:
+        pagination = document["pagination"]
+        if not isinstance(pagination, dict):
+            raise CheckError("pocketd pagination is not a JSON object")
+        if "total" in pagination:
+            raw_total = pagination["total"]
+            if isinstance(raw_total, bool):
+                raise CheckError(f"pagination total is not numeric: {raw_total!r}")
+            if isinstance(raw_total, int):
+                total = raw_total
+            elif isinstance(raw_total, str) and re.fullmatch(
+                r"0|[1-9][0-9]*", raw_total
+            ):
+                if len(raw_total) > 18:
+                    raise CheckError("pagination total has too many digits")
+                total = int(raw_total)
+            else:
+                raise CheckError(f"pagination total is not numeric: {raw_total!r}")
+            if total < 0:
+                raise CheckError(f"pagination total is negative: {total}")
+        if "next_key" in pagination:
+            next_key_present = True
+            next_key = pagination["next_key"]
+            if next_key is not None and not isinstance(next_key, str):
+                raise CheckError("pagination next_key is not a string")
+    return services, total, next_key, next_key_present
+
+
+def collect_services(args):
+    services = []
+    seen_ids = set()
+    seen_pages = set()
+    expected_total = None
+    offset = 0
+    pages = 0
+    while True:
+        pages += 1
+        if pages > MAX_PAGES:
+            raise CheckError(
+                f"registry paging did not finish within {MAX_PAGES} pages"
+            )
+        page, total, next_key, next_key_present = fetch_page(args, offset)
+        if total is not None:
+            if expected_total is None:
+                expected_total = total
+            elif total != expected_total:
+                raise CheckError(
+                    f"pagination total changed from {expected_total} to "
+                    f"{total} while paging"
+                )
+        page_ids = []
+        for service in page:
+            if not isinstance(service, dict):
+                raise CheckError("a service record is not a JSON object")
+            service_id = service.get("id")
+            if not isinstance(service_id, str) or not service_id:
+                raise CheckError("a service record has no non-empty id")
+            page_ids.append(service_id)
+        page_fingerprint = tuple(page_ids)
+        if page_fingerprint and page_fingerprint in seen_pages:
+            raise CheckError(
+                "pocketd returned the same page twice while paging; "
+                "refusing to trust a partial registry"
+            )
+        seen_pages.add(page_fingerprint)
+        for service_id in page_ids:
+            if service_id in seen_ids:
+                raise CheckError(
+                    f"service {service_id} appeared twice while paging; "
+                    "refusing to trust a partial registry"
+                )
+            seen_ids.add(service_id)
+        services.extend(page)
+        collected = len(services)
+        if expected_total is not None and collected > expected_total:
+            raise CheckError(
+                f"collected {collected} services but pagination total "
+                f"is {expected_total}"
+            )
+        if expected_total is not None and collected == expected_total:
+            if next_key:
+                raise CheckError(
+                    "pagination next_key is set although the total was "
+                    "already collected"
+                )
+            break
+        if len(page) < args.page_limit:
+            if expected_total is not None and collected < expected_total:
+                raise CheckError(
+                    f"registry paging ended after {collected} services "
+                    f"but pagination total is {expected_total}; refusing "
+                    "to report from a partial registry"
+                )
+            break
+        # A full page with more to collect: keep paging by offset.
+        if next_key_present and not next_key:
+            raise CheckError(
+                "pagination next_key is empty although more services "
+                "remain; refusing to report from a partial registry"
+            )
+        if not page:
+            raise CheckError("registry paging returned an empty full page")
+        offset += args.page_limit
+    if expected_total is not None and len(services) != expected_total:
+        raise CheckError(
+            f"collected {len(services)} services but pagination total "
+            f"is {expected_total}"
+        )
+    return services
+
+
+def claimants_for(services, api_name):
+    claimants = []
+    without_card = 0
+    for service in services:
+        service_id = service["id"]
+        if "metadata" in service:
+            metadata = service["metadata"]
+            if not isinstance(metadata, dict):
+                raise CheckError(
+                    f"service {service_id} metadata is not a JSON object"
+                )
+        else:
+            metadata = {}
+        if "card" not in metadata or metadata["card"] == "":
+            # No card claims nothing. Count it so the report is honest.
+            without_card += 1
+            continue
+        card = metadata["card"]
+        if not isinstance(card, str):
+            raise CheckError(f"service {service_id} card is not a string")
+        try:
+            raw = base64.b64decode(card, validate=True)
+        except (binascii.Error, ValueError):
+            raise CheckError(
+                f"service {service_id} card is not valid base64"
+            )
+        try:
+            decoded = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise CheckError(
+                f"service {service_id} card does not decode to JSON"
+            )
+        if not isinstance(decoded, dict):
+            raise CheckError(
+                f"service {service_id} card is not a JSON object"
+            )
+        if "apis" in decoded:
+            apis = decoded["apis"]
+            if not isinstance(apis, list) or not all(
+                isinstance(entry, str) for entry in apis
+            ):
+                raise CheckError(
+                    f"service {service_id} card apis is not a list of "
+                    "strings"
+                )
+            if api_name in apis:
+                claimants.append(service_id)
+    return claimants, without_card
 
 
 def main():
@@ -40,53 +266,29 @@ def main():
         default=os.environ.get("POCKETD_NODE", ""),
         help="optional CometBFT RPC node override",
     )
-    args = parser.parse_args()
-
-    command = [
-        args.pocketd,
-        "query",
-        "service",
-        "all-services",
-        f"--network={args.network}",
+    parser.add_argument(
         "--page-limit",
-        "1000",
-        "--dehydrated=false",
-        "-o",
-        "json",
-    ]
-    if args.node:
-        command.append(f"--node={args.node}")
-    try:
-        result = subprocess.run(
-            command, capture_output=True, text=True, timeout=180
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        print(f"error: could not run pocketd: {exc}", file=sys.stderr)
-        return 2
-    if result.returncode != 0:
-        print(result.stderr.strip(), file=sys.stderr)
-        return 2
-    try:
-        services = json.loads(result.stdout)["service"]
-    except (ValueError, KeyError, TypeError):
-        print("error: unexpected pocketd output", file=sys.stderr)
-        return 2
+        type=int,
+        default=1000,
+        help="services per page while paging the registry (default: 1000)",
+    )
+    args = parser.parse_args()
+    if not API_PATTERN.fullmatch(args.api_name):
+        parser.error("API name must be lowercase kebab-case")
+    if not 1 <= args.page_limit <= 1000:
+        parser.error("--page-limit must be from 1 to 1000")
 
-    claimants = []
-    for service in services:
-        card = (service.get("metadata") or {}).get("card")
-        if not card:
-            continue
-        try:
-            decoded = json.loads(base64.b64decode(card))
-        except (ValueError, TypeError):
-            continue
-        if args.api_name in (decoded.get("apis") or []):
-            claimants.append(service["id"])
+    try:
+        services = collect_services(args)
+        claimants, without_card = claimants_for(services, args.api_name)
+    except CheckError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     others = [s for s in claimants if s != args.allow_service]
     print(
-        f"checked {len(services)} services on {args.network}; "
+        f"checked {len(services)} services on {args.network} "
+        f"({without_card} without a card); "
         f"{args.api_name} claimed by: {claimants or 'nobody'}"
     )
     if others:

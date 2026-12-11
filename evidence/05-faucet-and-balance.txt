@@ -1,36 +1,27 @@
 # Evidence 05: Beta account, faucet funding, and balance
 
-## Key creation handling
+Historical key and faucet facts are labelled summaries of the build record. The balance is re-queried live.
+
+## Author signer key and mnemonic, summary of the build record
 
 Date: 2026-12-11
-Command form: pocketd keys add provider-beta --keyring-backend test --home ~/.pocket-provider-beta
-Exit status: 0
+Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file.
+Summary: the author's Beta registration signer key name is provider, in the keyring at ~/.pocket-provider-beta, public address pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2. The mnemonic was discarded at key creation and never captured or written down. There is no mnemonic backup. Control of the author's Beta service depends entirely on retaining the existing keyring. Readers must write their own mnemonic down offline, as README Part 5 instructs.
 
-The mnemonic printed by that command was written down offline and
-never captured into this repo, a log, or evidence. The keyring lives
-outside the repo. Only the public address is recorded here:
-pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2
-
-## Faucet grant, historical
+## Faucet grant, historical summary
 
 Date: 2026-12-11
-Method: Beta web faucet at https://faucet.beta.pocket.network
-Grant: 100000 test POKT
-Committed: code 0 at Beta height 896438
-Txhash: 3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28
-
-The CLI faucet command is intentionally unsupported. The web faucet
-is the working route. After funding, poll the balance until the
-grant appears; the README gives the loop.
+Status: historical, not re-run. Summary of the build record.
+Summary: Beta web faucet at https://faucet.beta.pocket.network granted 100000 test POKT to pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2, committed code 0 at Beta height 896438, txhash 3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28. The CLI faucet command is intentionally unsupported. The web faucet is the working route.
 
 ## Current signer balance on Beta
 
 Date: 2026-12-11
-Command: pocketd query bank balances pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2 --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query bank balances pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2 --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: 100000 POKT grant minus 1000 POKT add_service_fee minus 1 upokt gas equals 98999999999 upokt. Sandbox capture added --node tcp://127.0.0.1:26657.
-
-Raw output:
+Raw stdout:
 {
   "balances": [
     {
@@ -42,3 +33,6 @@ Raw output:
     "total": "1"
   }
 }
+Raw stderr:
+(empty)
+Arithmetic: 100000 POKT grant minus 1000 POKT add_service_fee minus 1 upokt gas equals 98999999999 upokt.

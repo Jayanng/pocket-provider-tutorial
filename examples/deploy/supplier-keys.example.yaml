@@ -1,0 +1,5 @@
+# Copy the shape, never the placeholder. Create supplier-keys.yaml with
+# mode 0600 containing your operator private key, exported from your
+# keyring. supplier-keys.yaml is git-ignored. Never commit a real key.
+keys:
+  - "REPLACE_WITH_OPERATOR_PRIVATE_KEY_64_HEX"

@@ -1,0 +1,19 @@
+# HA RelayMiner miner, Mainnet. Replace nothing here except, for production,
+# the public Sauron endpoints with a full node you control.
+# Validate: pocket-relay-miner miner validate --config examples/deploy/miner.yaml
+redis:
+  url: "redis://redis:6379"
+pocket_node:
+  query_node_rpc_url: "https://sauron-rpc.infra.pocket.network"
+  query_node_grpc_url: "sauron-grpc.infra.pocket.network:443"
+  chain_id: "pocket"
+  grpc_insecure: false
+keys:
+  keys_file: "/keys/supplier-keys.yaml"
+block_time_seconds: 60
+metrics:
+  enabled: true
+  addr: "0.0.0.0:9092"
+logging:
+  level: "info"
+  format: "json"

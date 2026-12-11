@@ -1,0 +1,8 @@
+# pocket-ap relay test client, Mainnet. The application key comes from
+# the POCKET_APP_PRIVATE_KEY environment variable, never from this file.
+network: main
+listeners:
+  - addr: 127.0.0.1:8550
+    service_id: REPLACE_WITH_YOUR_SERVICE_ID
+    rpc_type: rest
+apps: []

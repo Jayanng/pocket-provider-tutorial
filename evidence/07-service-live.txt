@@ -1,28 +1,32 @@
 # Evidence 07: the Beta service is live, with raw card proof
 
-## Registration transaction, re-queried
+The registration transaction and record are re-queried live. The stored card is downloaded raw to build/onchain-card.json and compared byte for byte with examples/card.json.
+
+## Registration transaction, re-queried and summarized by the recorded extraction
 
 Date: 2026-12-11
-Command: pocketd query tx 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: bash -c '/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query tx 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F --network=beta --node tcp://127.0.0.1:26657 -o json | /usr/bin/python3 -c '"'"'import json,sys; d=json.load(sys.stdin); print('"'"'"'"'"'"'"'"'height'"'"'"'"'"'"'"'"',d.get('"'"'"'"'"'"'"'"'height'"'"'"'"'"'"'"'"')); print('"'"'"'"'"'"'"'"'txhash'"'"'"'"'"'"'"'"',d.get('"'"'"'"'"'"'"'"'txhash'"'"'"'"'"'"'"'"')); print('"'"'"'"'"'"'"'"'code'"'"'"'"'"'"'"'"',d.get('"'"'"'"'"'"'"'"'code'"'"'"'"'"'"'"'"')); print('"'"'"'"'"'"'"'"'gas_wanted'"'"'"'"'"'"'"'"',d.get('"'"'"'"'"'"'"'"'gas_wanted'"'"'"'"'"'"'"'"')); print('"'"'"'"'"'"'"'"'gas_used'"'"'"'"'"'"'"'"',d.get('"'"'"'"'"'"'"'"'gas_used'"'"'"'"'"'"'"'"'))'"'"''
 Exit status: 0
-Note: summary extracted from the raw JSON. Sandbox capture added --node tcp://127.0.0.1:26657.
-
-Summary:
+Raw stdout:
 height 896439
 txhash 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F
 code 0
 gas_wanted 154294
 gas_used 152487
-messages /pocket.service.MsgAddService
+Raw stderr:
+(empty)
+Note: the stdout above is the extraction output, a summary of the raw transaction JSON, produced by the exact pipeline recorded in argv.
 
 ## On-chain service record
 
 Date: 2026-12-11
-Command: pocketd query service show-service text-fingerprint-v1 --network=beta -o json
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query service show-service text-fingerprint-v1 --network=beta --node tcp://127.0.0.1:26657 -o json
 Exit status: 0
-Note: Raw output. The metadata card field is base64; the raw card comparison below is the byte proof.
-
-Raw output:
+Raw stdout:
 {
   "service": {
     "id": "text-fingerprint-v1",
@@ -34,17 +38,42 @@ Raw output:
     }
   }
 }
+Raw stderr:
+(empty)
+Note: the metadata card field is base64. The raw card comparison below is the byte proof.
 
-## Raw card download and byte comparison
+## Raw card download to build/onchain-card.json
 
 Date: 2026-12-11
-Commands:
-pocketd query service card text-fingerprint-v1 --network=beta --raw > onchain-card.json
-cmp examples/card.json onchain-card.json
-sha256sum examples/card.json onchain-card.json
-cmp exit status: 0
-cmp output: none, the files are byte identical
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd query service card text-fingerprint-v1 --network=beta --node tcp://127.0.0.1:26657 --raw > build/onchain-card.json
+Exit status: 0
+Raw stdout: redirected to build/onchain-card.json
+Raw stderr:
+(empty)
 
-Raw sha256sum output:
+## Byte comparison
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: cmp examples/card.json build/onchain-card.json
+Exit status: 0
+Raw stdout:
+(empty)
+Raw stderr:
+(empty)
+
+## SHA-256 of both files
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: sha256sum examples/card.json build/onchain-card.json
+Exit status: 0
+Raw stdout:
 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3  examples/card.json
-9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3  /home/hatch/workspace/.scratch-pocketd/onchain-card.json
+9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3  build/onchain-card.json
+Raw stderr:
+(empty)

@@ -9,8 +9,12 @@ import importlib.util
 import json
 import os
 import socket
+import subprocess
+import sys
 import threading
+import time
 import unittest
+from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,6 +81,46 @@ class BackendTest(unittest.TestCase):
                             if len(body) >= int(line.split(b":", 1)[1]):
                                 return data
             return b"".join(chunks)
+
+    def raw_until_close(self, request_bytes, port=None):
+        # Read until the server closes. A reset also counts as closed, but
+        # a timeout does not: it means the connection was left open.
+        data = b""
+        closed = False
+        with socket.create_connection(
+            ("127.0.0.1", port or self.port), timeout=5
+        ) as sock:
+            sock.sendall(request_bytes)
+            sock.settimeout(5)
+            try:
+                while True:
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        closed = True
+                        break
+                    data += chunk
+            except ConnectionResetError:
+                closed = True
+        return data, closed
+
+    def assert_single_json_response(self, data, closed, status):
+        self.assertTrue(closed, data)
+        head, sep, body = data.partition(b"\r\n\r\n")
+        self.assertTrue(sep, data)
+        lines = head.split(b"\r\n")
+        self.assertTrue(
+            lines[0].startswith(b"HTTP/1.1 " + str(status).encode() + b" "),
+            data,
+        )
+        headers = {}
+        for line in lines[1:]:
+            name, _, value = line.partition(b":")
+            headers[name.strip().lower()] = value.strip()
+        self.assertEqual(headers.get(b"connection"), b"close", data)
+        self.assertEqual(int(headers[b"content-length"]), len(body), data)
+        payload = json.loads(body)
+        self.assertIsInstance(payload, dict, data)
+        return payload
 
     def test_identity_probe_pins_service_id(self):
         status, _, payload = self.json_request("GET", "/v1/version")
@@ -219,35 +263,355 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(body, b"")
         self.assertGreater(int(dict(headers)["Content-Length"]), 0)
 
-    def test_rate_limit_when_enabled(self):
-        original = backend.RATE_LIMIT
-        backend.RATE_LIMIT = 2
-        try:
-            server = backend.FingerprintHTTPServer(
-                ("127.0.0.1", 0), backend.Handler
+    def test_malformed_request_line_single_json_error_then_close(self):
+        pipelined = (
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+        for first in (
+            b"GARBAGE\r\nHost: 127.0.0.1\r\n\r\n",
+            b"FOO BAR BAZ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            b"GET /v1/health XYZ\r\nHost: 127.0.0.1\r\n\r\n",
+            b"GET /v1/health HTTP/abc\r\nHost: 127.0.0.1\r\n\r\n",
+        ):
+            data, closed = self.raw_until_close(first + pipelined)
+            payload = self.assert_single_json_response(data, closed, 400)
+            self.assertIn("error", payload)
+
+    def test_invalid_http_version_single_json_error_then_close(self):
+        data, closed = self.raw_until_close(
+            b"GET /v1/health HTTP/9.9\r\nHost: 127.0.0.1\r\n\r\n"
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+        payload = self.assert_single_json_response(data, closed, 505)
+        self.assertIn("error", payload)
+
+    def test_unknown_method_with_body_single_json_error_then_close(self):
+        data, closed = self.raw_until_close(
+            b"BREW /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Length: 2\r\n\r\n{}"
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        )
+        self.assert_single_json_response(data, closed, 501)
+
+    def test_oversize_body_and_pipeline_do_not_desync(self):
+        data, closed = self.raw_until_close(
+            b"POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: 1000001\r\n\r\n"
+            b'{"text": "x"}'
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        )
+        payload = self.assert_single_json_response(data, closed, 413)
+        self.assertEqual(payload["max_bytes"], 1000000)
+
+    def test_early_errors_with_body_and_pipeline_do_not_desync(self):
+        pipelined = b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        cases = [
+            (
+                400,
+                b"POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+            ),
+            (
+                415,
+                b"POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Content-Type: text/plain\r\n"
+                b"Content-Length: 2\r\n\r\n{}",
+            ),
+            (
+                404,
+                b"POST /nope HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 2\r\n\r\n{}",
+            ),
+            (
+                405,
+                b"PUT /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Content-Length: 2\r\n\r\n{}",
+            ),
+        ]
+        for status, first in cases:
+            data, closed = self.raw_until_close(first + pipelined)
+            self.assert_single_json_response(data, closed, status)
+
+    def test_get_with_body_refused_and_pipeline_does_not_desync(self):
+        pipelined = b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        for first in (
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Length: 2\r\n\r\n{}",
+            b"GET /v1/version HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Length: 999999999999\r\n\r\n{}",
+        ):
+            data, closed = self.raw_until_close(first + pipelined)
+            payload = self.assert_single_json_response(data, closed, 400)
+            self.assertIn("error", payload)
+
+    def test_duplicate_content_type_refused(self):
+        pipelined = b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        for first in (
+            b"POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: 2\r\n\r\n{}",
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Type: text/plain\r\n\r\n",
+        ):
+            data, closed = self.raw_until_close(first + pipelined)
+            payload = self.assert_single_json_response(data, closed, 400)
+            self.assertIn("duplicate Content-Type", payload["error"])
+
+    def test_successful_pipelined_requests_still_work(self):
+        data, closed = self.raw_until_close(
+            b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+            b"GET /v1/version HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+        self.assertTrue(closed, data)
+        self.assertEqual(data.count(b"HTTP/1.1 200 "), 2, data)
+        self.assertIn(b'"self_test": "passed"', data)
+        self.assertIn(b'"service": "text-fingerprint-test"', data)
+
+    def test_expect_100_continue_gets_no_interim_response(self):
+        body = b'{"text": "Pocket Network"}'
+        data, closed = self.raw_until_close(
+            b"POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Expect: 100-continue\r\n"
+            b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+            b"Connection: close\r\n\r\n" + body
+        )
+        self.assertTrue(closed, data)
+        self.assertTrue(data.startswith(b"HTTP/1.1 200 "), data)
+        self.assertNotIn(b"100 Continue", data)
+        self.assertIn(EXPECTED_SHA256.encode(), data)
+
+    def test_root_endpoint(self):
+        status, _, payload = self.json_request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["service"], "text-fingerprint-test")
+        self.assertIn("POST /v1/fingerprint", payload["endpoints"])
+
+    def test_invalid_config_exits_cleanly(self):
+        bad_values = [
+            ("SOCKET_TIMEOUT_SECONDS", "nan"),
+            ("SOCKET_TIMEOUT_SECONDS", "inf"),
+            ("SOCKET_TIMEOUT_SECONDS", "-inf"),
+            ("SOCKET_TIMEOUT_SECONDS", "0"),
+            ("SOCKET_TIMEOUT_SECONDS", "3601"),
+            ("SOCKET_TIMEOUT_SECONDS", "abc"),
+            ("MAX_BODY_BYTES", "-1"),
+            ("MAX_BODY_BYTES", "100000001"),
+            ("MAX_BODY_BYTES", "1.5"),
+            ("MAX_BODY_BYTES", "abc"),
+            ("MAX_CONCURRENT_REQUESTS", "0"),
+            ("MAX_CONCURRENT_REQUESTS", "10001"),
+            ("MAX_CONCURRENT_REQUESTS", "xyz"),
+            ("MAX_CONNECTIONS", "0"),
+            ("MAX_CONNECTIONS", "xyz"),
+            ("RATE_LIMIT_PER_MINUTE", "-1"),
+            ("RATE_LIMIT_PER_MINUTE", "xyz"),
+            ("PORT", "-1"),
+            ("PORT", "65536"),
+            ("PORT", "abc"),
+        ]
+        config_names = {name for name, _ in bad_values}
+        for name, value in bad_values:
+            env = {
+                key: val
+                for key, val in os.environ.items()
+                if key not in config_names
+            }
+            env["SERVICE_ID"] = "text-fingerprint-test"
+            env[name] = value
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "examples" / "backend.py")],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
-            # The server reads the module-level limit at request time through
-            # rate_limited, so temporarily patch the method limit check.
-            port = server.server_address[1]
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
+            self.assertNotEqual(result.returncode, 0, (name, value))
+            self.assertIn(name, result.stderr, (name, value, result.stderr))
+            self.assertNotIn("Traceback", result.stderr, (name, value))
+
+    def test_connection_slots_refuse_without_a_thread(self):
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, max_connections=1
+        )
+        try:
+            self.assertTrue(server.connection_slots.acquire(blocking=False))
+            threads_before = threading.active_count()
+            client, accepted = socket.socketpair()
             try:
-                statuses = []
-                for _ in range(3):
-                    conn = http.client.HTTPConnection(
-                        "127.0.0.1", port, timeout=5
-                    )
-                    conn.request("GET", "/v1/health")
-                    response = conn.getresponse()
-                    response.read()
-                    statuses.append(response.status)
-                    conn.close()
-                self.assertEqual(statuses, [200, 200, 429])
+                client.sendall(
+                    b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+                )
+                server.process_request(accepted, ("127.0.0.1", 12345))
+                data = b""
+                client.settimeout(5)
+                try:
+                    while True:
+                        chunk = client.recv(65536)
+                        if not chunk:
+                            break
+                        data += chunk
+                except ConnectionResetError:
+                    pass
             finally:
-                server.shutdown()
-                server.server_close()
+                client.close()
+                server.connection_slots.release()
+            self.assert_single_json_response(data, True, 503)
+            self.assertEqual(threading.active_count(), threads_before)
         finally:
-            backend.RATE_LIMIT = original
+            server.server_close()
+
+    def test_connection_limit_with_slow_client_then_release(self):
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, max_connections=1
+        )
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+        try:
+            # Partial headers: the handler thread blocks reading the rest,
+            # holding the only connection slot.
+            slow.sendall(b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+            deadline = time.monotonic() + 5
+            while server.connection_slots._value != 0:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            data, closed = self.raw_until_close(
+                b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+                port=port,
+            )
+            self.assert_single_json_response(data, closed, 503)
+            slow.close()
+            # The slot is released when the slow handler finishes, and the
+            # next client is served normally.
+            deadline = time.monotonic() + 5
+            while True:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", "/v1/health")
+                response = conn.getresponse()
+                response.read()
+                conn.close()
+                if response.status == 200:
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+        finally:
+            slow.close()
+            server.shutdown()
+            server.server_close()
+
+    def test_rate_limit_identities_expire(self):
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, rate_limit=5
+        )
+        try:
+            old = time.monotonic() - 3600
+            for index in range(200):
+                server.rate_windows[f"client-{index}"] = deque([old])
+            self.assertFalse(
+                server.rate_limited("fresh-client", "/v1/fingerprint")
+            )
+            self.assertEqual(list(server.rate_windows), ["fresh-client"])
+        finally:
+            server.server_close()
+
+    def test_rate_limit_identities_are_capped(self):
+        original = backend.MAX_RATE_IDENTITIES
+        backend.MAX_RATE_IDENTITIES = 3
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, rate_limit=100
+        )
+        try:
+            for index in range(10):
+                self.assertFalse(
+                    server.rate_limited(f"client-{index}", "/v1/fingerprint")
+                )
+                self.assertLessEqual(len(server.rate_windows), 3)
+            self.assertIn("client-9", server.rate_windows)
+            self.assertNotIn("client-0", server.rate_windows)
+        finally:
+            server.server_close()
+            backend.MAX_RATE_IDENTITIES = original
+
+    def test_rate_limit_when_enabled_and_probes_exempt(self):
+        server = backend.FingerprintHTTPServer(
+            ("127.0.0.1", 0), backend.Handler, rate_limit=2
+        )
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            def call(method, path, payload=None):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                body = None if payload is None else json.dumps(payload)
+                conn.request(
+                    method,
+                    path,
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                response = conn.getresponse()
+                response.read()
+                conn.close()
+                return response.status
+
+            statuses = [
+                call("POST", "/v1/fingerprint", {"text": "x"})
+                for _ in range(3)
+            ]
+            self.assertEqual(statuses, [200, 200, 429])
+            # Probes stay available even with the budget spent, because
+            # behind RelayMiner every relay shares one client address.
+            for _ in range(5):
+                self.assertEqual(call("GET", "/v1/health"), 200)
+                self.assertEqual(call("GET", "/v1/version"), 200)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_openapi_matches_backend(self):
+        spec = json.loads(
+            (ROOT / "examples" / "openapi.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(spec["info"]["version"], backend.VERSION)
+        paths = spec["paths"]
+        for path in ("/", "/v1/fingerprint", "/v1/health", "/v1/version"):
+            self.assertIn(path, paths)
+            for operation in paths[path].values():
+                for status in ("400", "404", "405", "500", "503"):
+                    self.assertIn(status, operation["responses"], path)
+        self.assertIn("200", paths["/"]["get"]["responses"])
+        fingerprint_responses = paths["/v1/fingerprint"]["post"]["responses"]
+        for status in ("200", "400", "413", "415", "429", "500", "503"):
+            self.assertIn(status, fingerprint_responses)
+        for probe in ("/v1/health", "/v1/version"):
+            self.assertNotIn("429", paths[probe]["get"]["responses"])
+        health_503 = paths["/v1/health"]["get"]["responses"]["503"]
+        schemas = health_503["content"]["application/json"]["schema"]["oneOf"]
+        self.assertIn(
+            {"$ref": "#/components/schemas/HealthError"}, schemas
+        )
+        health_error = spec["components"]["schemas"]["HealthError"]
+        self.assertEqual(
+            health_error["properties"]["status"]["enum"], ["error"]
+        )
+        self.assertEqual(
+            health_error["properties"]["self_test"]["enum"], ["failed"]
+        )
+        error_properties = spec["components"]["schemas"]["Error"]["properties"]
+        self.assertIn("max_bytes", error_properties)
+        self.assertIn("path", error_properties)
 
 
 if __name__ == "__main__":

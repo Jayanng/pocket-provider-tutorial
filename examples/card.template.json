@@ -64,7 +64,7 @@
         ],
         "min_disk_gb": 1,
         "min_ram_gb": 1,
-        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers within milliseconds for typical text, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
+        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers typical short text quickly; the 1 GB RAM and disk figures are conservative operator guidance, not a measured minimum, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
     },
     "specs": [
         {

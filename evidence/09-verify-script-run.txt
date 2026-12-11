@@ -1,13 +1,15 @@
 # Evidence 09: verify.sh against the live Beta service
 
+POCKETD_BIN is the exact pocketd path in the author's sandbox and POCKETD_NODE is its local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override.
+
 ## Full verification
 
 Date: 2026-12-11
-Command: POCKETD_BIN=<pocketd> ./examples/verify.sh
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Argv: ./examples/verify.sh
 Exit status: 0
-Note: Sandbox capture also set POCKETD_NODE=tcp://127.0.0.1:26657, the local RPC forwarder. A normal machine omits it.
-
-Raw output:
+Raw stdout:
 == identity ==
 {"service": "text-fingerprint-v1", "version": "0.2.0"}
 identity ok: text-fingerprint-v1 0.2.0
@@ -29,3 +31,5 @@ on-chain record ok: {'id': 'text-fingerprint-v1', 'name': 'Text Fingerprint', 'c
 cmp: examples/card.json and the on-chain card are byte identical
 sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
 PASS: backend, identity, health, fingerprint, and on-chain record verified
+Raw stderr:
+(empty)

@@ -1,22 +1,12 @@
 # Evidence 06: Beta registration broadcast, historical
 
+The broadcast cannot be re-run without registering again, which must not happen. It is recorded as a labelled summary with exact argv. Its result is proven live in evidence 07.
+
+## Historical broadcast, summary of the build record
+
 Date: 2026-12-11
-Command as broadcast in the sandbox:
-pocketd tx service add-service text-fingerprint-v1 "Text Fingerprint" 500 --card-file examples/card.json --from provider --keyring-backend test --home ~/.pocket-provider-beta --network=beta --node http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
+Status: historical, not re-run. This is a summary, not raw broadcast output.
+Argv as broadcast in the sandbox: pocketd tx service add-service text-fingerprint-v1 'Text Fingerprint' 500 --card-file examples/card.json --from provider --keyring-backend test --home ~/.pocket-provider-beta --network=beta --node http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
 Exit status: 0
-
-Two flags differ from the README reader command, honestly:
-1. --node http://127.0.0.1:26657 pointed at a local RPC forwarder
-   used in the author's sandbox. A normal machine omits it and
-   --network=beta selects the public Beta endpoints.
-2. --fees=1upokt was the fixed-fee pattern from the Accounts docs.
-   It committed. The service registration guide instead uses
-   --gas auto --gas-prices 1upokt --gas-adjustment 1.5, which is
-   what examples/register.sh uses now. At the gas wanted below,
-   the guide pattern prices the same transaction near 0.23 POKT.
-   The README reconciles both patterns.
-
-Broadcast result, summary of the raw JSON:
-txhash 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F
-Committed result is re-queried live in evidence 07.
-
+Summary of result: txhash 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F, committed code 0 at Beta height 896439, gas wanted 154294, gas used 152487. The committed result is re-queried live in evidence 07.
+Two flags differ from the README reader command, honestly. First, --node http://127.0.0.1:26657 pointed at a local RPC forwarder in the author's sandbox. A normal machine omits it. Second, --fees=1upokt was the fixed-fee pattern from the Accounts docs. It committed. The service registration guide instead uses --gas=auto --gas-prices=1upokt --gas-adjustment=1.5, which examples/register.sh uses now. At the gas wanted above, the guide pattern prices the same transaction near 0.23 POKT. The README reconciles both patterns.

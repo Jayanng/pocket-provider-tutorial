@@ -1,0 +1,29 @@
+# Copyable SAGE gateway snippet. Publish this in your operator docs with
+# your service ID substituted. Mirrors the card probes. No sync check:
+# this is not a blockchain service.
+gateway_config:
+  services:
+    - id: REPLACE_WITH_YOUR_SERVICE_ID
+      type: passthrough
+      rpc_types: ["rest"]
+      timeout_config:
+        relay_timeout: 30s
+      active_health_checks:
+        local:
+          - service_id: REPLACE_WITH_YOUR_SERVICE_ID
+            enabled: true
+            checks:
+              - name: version
+                type: rest
+                method: GET
+                path: /v1/version
+                expected_status_code: 200
+                reputation_signal: critical_error
+                timeout: 5s
+              - name: health
+                type: rest
+                method: GET
+                path: /v1/health
+                expected_status_code: 200
+                reputation_signal: major_error
+                timeout: 5s

@@ -1,0 +1,29 @@
+# Evidence 13: HA RelayMiner deploy config validation
+
+The shipped examples/deploy miner and relayer configs validated with the pocket-relay-miner v0.1.6 binary. Validation proves the files load against Mainnet endpoints. It does not prove a deployment serves relays. Only a settled claim proves that, and no Mainnet deployment was executed for this tutorial.
+
+## Miner config validation, Mainnet endpoints, throwaway key
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /tmp/prm-bin/pocket-relay-miner miner validate --config /tmp/deploy-validate/miner.yaml
+Exit status: 0
+Raw stdout:
+config OK: /tmp/deploy-validate/miner.yaml would start
+Raw stderr:
+2026/12/11 09:01:31 maxprocs: Leaving GOMAXPROCS=4: CPU quota undefined
+Note: the validated files are copies of examples/deploy/miner.yaml and relayer.yaml with three substitutions for local validation only: the service ID placeholder replaced with text-fingerprint-v1, the keys_file path pointed at a throwaway key file outside the repo, and the compose service hostnames redis and backend replaced with 127.0.0.1. Endpoints, chain_id pocket, block_time_seconds 60, transports, limits, health, ready, and metrics settings are exactly as shipped.
+
+## Relayer config validation, Mainnet endpoints, throwaway key
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /tmp/prm-bin/pocket-relay-miner relayer validate --config /tmp/deploy-validate/relayer.yaml
+Exit status: 0
+Raw stdout:
+config OK: /tmp/deploy-validate/relayer.yaml would start
+Raw stderr:
+2026/12/11 09:01:32 maxprocs: Leaving GOMAXPROCS=4: CPU quota undefined
+Note: the validated files are copies of examples/deploy/miner.yaml and relayer.yaml with three substitutions for local validation only: the service ID placeholder replaced with text-fingerprint-v1, the keys_file path pointed at a throwaway key file outside the repo, and the compose service hostnames redis and backend replaced with 127.0.0.1. Endpoints, chain_id pocket, block_time_seconds 60, transports, limits, health, ready, and metrics settings are exactly as shipped.

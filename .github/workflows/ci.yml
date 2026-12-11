@@ -21,8 +21,11 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Script guard tests
         run: bash tests/test_scripts.sh
-      - name: Shell syntax
-        run: bash -n examples/register.sh examples/verify.sh tests/test_scripts.sh
+      - name: Shell syntax, each script checked separately
+        run: |
+          bash -n examples/register.sh
+          bash -n examples/verify.sh
+          bash -n tests/test_scripts.sh
       - name: Generated card is valid JSON with no placeholders
         run: |
           python3 examples/make-card.py \
@@ -34,3 +37,64 @@ jobs:
             --output build/card.json
           python3 -m json.tool build/card.json > /dev/null
           python3 -m json.tool examples/openapi.json > /dev/null
+      - name: make-card refuses invalid URLs and injection
+        run: |
+          for bad_url in \
+            "https://" \
+            "https://exa mple.org/docs" \
+            'https://example.org/"><script>' \
+            "http://example.org/docs"; do
+            if python3 examples/make-card.py \
+              --service-id text-fingerprint-ci \
+              --api-name text-fingerprint-ci-api \
+              --docs-url "$bad_url" \
+              --spec-url https://example.org/openapi.json \
+              --operator-docs-url https://example.org/operators \
+              --output build/bad-card.json; then
+              echo "FAIL: make-card accepted $bad_url"
+              exit 1
+            fi
+          done
+          if python3 examples/make-card.py \
+            --service-id text-fingerprint-ci \
+            --api-name text-fingerprint-ci-api \
+            --docs-url https://example.org/docs \
+            --spec-url https://example.org/openapi.json \
+            --operator-docs-url https://example.org/operators \
+            --updated 2026-13-40 \
+            --output build/bad-card.json; then
+            echo "FAIL: make-card accepted an invalid date"
+            exit 1
+          fi
+          echo "ok: make-card refused every invalid input"
+      - name: verify.sh against a fake pocketd
+        run: |
+          mkdir -p build/fakebin
+          cat > build/fakebin/pocketd <<'FAKEEOF'
+          #!/usr/bin/env bash
+          case "$*" in
+            *"query service show-service"*)
+              echo '{"service":{"id":"text-fingerprint-v1","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"}}'
+              ;;
+            *"query service card"*)
+              cat examples/card.json
+              ;;
+            *)
+              echo "fake pocketd: unhandled arguments: $*" >&2
+              exit 1
+              ;;
+          esac
+          FAKEEOF
+          chmod +x build/fakebin/pocketd
+          POCKETD_BIN="$PWD/build/fakebin/pocketd" ./examples/verify.sh
+      - name: Validate generated card with pocketd
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          ARCHIVE="pocket_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/pokt-network/poktroll/releases/download/v0.1.37/$ARCHIVE"
+          curl -fsSLO "https://github.com/pokt-network/poktroll/releases/download/v0.1.37/release_checksum"
+          grep "$ARCHIVE" release_checksum | sha256sum -c -
+          tar -xzf "$ARCHIVE"
+          ./pocketd version
+          ./pocketd tx service validate-card build/card.json
+          ./pocketd tx service validate-card examples/card.json
