@@ -1,8 +1,23 @@
 # Evidence 11: clean reproduction from a fresh clone
 
-The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 1c9c3460c13d8221534cb93f86aa53a5e914db52, the final code commit for this audit round. The clone status was clean before the runs. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override. The evidence commit that adds this file sits on top of the recorded code commit and changes no code.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 2ec1bae1c516f538684a5e6d34c15cc1b913ce24, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
 
-## Clone state
+## Clone command
+
+Date: 2026-12-11
+Working directory: /tmp
+Environment: inherited, no overrides
+Argv: git clone /home/hatch/workspace/pocket-provider-s2-cc-05 /tmp/pocket-provider-clean-clone
+Exit status: 0
+Raw stdout:
+(empty)
+Raw stderr:
+Cloning into '/tmp/pocket-provider-clean-clone'...
+done.
+
+Note: Fresh local clone of the final code commit. A reader clones the public GitHub repo instead; the tree is the same commit.
+
+## Clone HEAD
 
 Date: 2026-12-11
 Working directory: /tmp/pocket-provider-clean-clone
@@ -10,10 +25,15 @@ Environment: inherited, no overrides
 Argv: git rev-parse HEAD
 Exit status: 0
 Raw stdout:
-1c9c3460c13d8221534cb93f86aa53a5e914db52
+2ec1bae1c516f538684a5e6d34c15cc1b913ce24
 Raw stderr:
 (empty)
 
+## Clone clean status
+
+Date: 2026-12-11
+Working directory: /tmp/pocket-provider-clean-clone
+Environment: inherited, no overrides
 Argv: git status --porcelain
 Exit status: 0
 Raw stdout:
@@ -31,75 +51,76 @@ Exit status: 0
 Raw stdout:
 (empty)
 Raw stderr:
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.446}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.421}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.375}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.278}
-.{"method": "", "path": "", "status": 503, "duration_ms": 0.194, "event": "connection_limit"}
-{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.357}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.334}
-.{"method": "", "path": "", "status": 503, "duration_ms": 50.206, "event": "connection_limit"}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.443}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.163}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 2.107}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.159}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.158}
-{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.177}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.148}
-{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.188}
-{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.343}
-{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.136}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.33}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.433}
-.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.123}
-{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.288}
-{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.133}
-{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.273}
-{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.127}
-{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.119}
-.{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.408}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.21}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.315}
-.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.131}
-{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.152}
-{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.136}
-.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.111}
-..{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.451}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.344}
-..{"method": "", "path": "", "status": 505, "duration_ms": 0.608}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.267}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.354}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.34}
-.{"method": "", "path": "", "status": 400, "duration_ms": 0.151}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.166}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.163}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.155}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.168}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.153}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.116}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.127}
-...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.202}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.305}
-{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.297}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.13}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.131}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.244}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.24}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.143}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.117}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.138}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.226}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.206}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.447}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.847}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.177}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.33}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.254, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.395}
+{"method": "", "path": "", "status": 503, "duration_ms": 0.662, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.247}
+.{"method": "", "path": "", "status": 503, "duration_ms": 50.15, "event": "connection_limit"}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.472}
+{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.154}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.57}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.174}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.132}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.125}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.141}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.14}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.195}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.156}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.298}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.164}
+.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.355}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.27}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.24}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.235}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.349}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.11}
+{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.285}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.168}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.119}
+.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.134}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.125}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.156}
+.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.095}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.214}
+.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.18}
+..{"method": "", "path": "", "status": 505, "duration_ms": 0.3}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.43}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.164}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.303}
+.{"method": "", "path": "", "status": 400, "duration_ms": 0.217}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.138}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.177}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.114}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.226}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.157}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.178}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.13}
+...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.218}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.347}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.337}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.306}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.268}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.24}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.215}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.222}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.296}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.337}
 {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.124}
-.{"method": "", "path": "", "status": 503, "duration_ms": 0.135, "event": "connection_limit"}
-..{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.654}
-..{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.215}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.101}
-.{"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.309}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.271}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.117}
+.{"method": "", "path": "", "status": 503, "duration_ms": 0.13, "event": "connection_limit"}
+.{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.446}
+...{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.271}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.087}
+.{"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.297}
 .
 ----------------------------------------------------------------------
-Ran 34 tests in 5.011s
+Ran 34 tests in 5.219s
 
 OK
 
@@ -148,8 +169,11 @@ ok: show-service wrong-id does not announce a free ID
 ok: show-service garbage-success refused
 ok: show-service garbage-success broadcast nothing
 ok: show-service garbage-success does not announce a free ID
-ok: explicit NotFound on stdout registers
-ok: explicit NotFound announces a free ID
+ok: NotFound on stdout refused
+ok: NotFound on stdout broadcast nothing
+ok: NotFound on stdout does not announce free
+ok: sole NotFound without final newline registers
+ok: sole NotFound announces a free ID
 ok: new service with 2000000 upokt refused
 ok: new service short balance broadcast nothing
 ok: owner update with 2000000 upokt succeeds
@@ -170,6 +194,9 @@ ok: balance garbage refused
 ok: balance garbage broadcast nothing
 ok: balance bad-amount refused
 ok: balance bad-amount broadcast nothing
+ok: set-but-empty COMPUTE_UNITS refused
+ok: set-but-empty COMPUTE_UNITS refused before pocketd
+ok: set-but-empty COMPUTE_UNITS named
 ok: huge COMPUTE_UNITS refused
 ok: huge COMPUTE_UNITS refused before any pocketd call
 ok: huge COMPUTE_UNITS shows no overflow error
@@ -211,8 +238,8 @@ ok: make-card refuses a backslash URL
 ok: make-card refuses an impossible date
 ok: make-card refuses a non-date updated value
 ok: make-card refuses a short date format
-ok: make-card README example succeeds
-ok: make-card README example fields exact and size under 4 KiB
+ok: make-card generated example succeeds
+ok: make-card generated example fields exact and size under 4 KiB
 ok: check-api-name finds claimant on second page
 ok: check-api-name names the second page claimant
 ok: check-api-name requested the second page by offset
@@ -240,6 +267,10 @@ ok: check-api-name top-malformed exits 2
 ok: check-api-name top-malformed never reports free
 ok: check-api-name bad-total exits 2
 ok: check-api-name bad-total never reports free
+ok: check-api-name missing-pagination exits 2
+ok: check-api-name missing-pagination never reports free
+ok: check-api-name missing-total exits 2
+ok: check-api-name missing-total never reports free
 ok: show-service unimplemented-phrase refused
 ok: show-service unimplemented-phrase broadcast nothing
 ok: show-service unimplemented-phrase does not announce a free ID
@@ -252,6 +283,30 @@ ok: show-service notfound-account does not announce a free ID
 ok: show-service cache-warning-unavailable refused
 ok: show-service cache-warning-unavailable broadcast nothing
 ok: show-service cache-warning-unavailable does not announce a free ID
+ok: show-service notfound-plus-unavailable refused
+ok: show-service notfound-plus-unavailable broadcast nothing
+ok: show-service notfound-plus-unavailable does not announce a free ID
+ok: show-service notfound-plus-warning refused
+ok: show-service notfound-plus-warning broadcast nothing
+ok: show-service notfound-plus-warning does not announce a free ID
+ok: show-service warning-plus-notfound refused
+ok: show-service warning-plus-notfound broadcast nothing
+ok: show-service warning-plus-notfound does not announce a free ID
+ok: show-service notfound-duplicate refused
+ok: show-service notfound-duplicate broadcast nothing
+ok: show-service notfound-duplicate does not announce a free ID
+ok: show-service notfound-trailing-space refused
+ok: show-service notfound-trailing-space broadcast nothing
+ok: show-service notfound-trailing-space does not announce a free ID
+ok: show-service notfound-trailing-text refused
+ok: show-service notfound-trailing-text broadcast nothing
+ok: show-service notfound-trailing-text does not announce a free ID
+ok: show-service notfound-error-prefix refused
+ok: show-service notfound-error-prefix broadcast nothing
+ok: show-service notfound-error-prefix does not announce a free ID
+ok: show-service notfound-wrong-status refused
+ok: show-service notfound-wrong-status broadcast nothing
+ok: show-service notfound-wrong-status does not announce a free ID
 ok: DRY_RUN='true' refused
 ok: DRY_RUN='true' refused before pocketd
 ok: DRY_RUN='yes' refused
@@ -343,6 +398,12 @@ ok: card gate placeholder refused
 ok: card gate placeholder broadcast nothing
 ok: card gate reserved-docs refused
 ok: card gate reserved-docs broadcast nothing
+ok: card gate your-domain-docs refused
+ok: card gate your-domain-docs broadcast nothing
+ok: card gate your-domain-spec refused
+ok: card gate your-domain-spec broadcast nothing
+ok: card gate your-domain-operator refused
+ok: card gate your-domain-operator broadcast nothing
 ok: card gate localhost-spec refused
 ok: card gate localhost-spec broadcast nothing
 ok: card gate loopback-operator refused
@@ -373,7 +434,15 @@ ok: make-card refuses https://example.com/docs
 ok: make-card refuses https://example.org/docs
 ok: make-card refuses https://example.net/docs
 ok: make-card refuses https://sub.example.org/docs
+ok: make-card refuses https://your-domain.com/docs
+ok: make-card refuses https://docs.your-domain.com/docs
 ok: make-card refuses a future updated date
+ok: make-card refuses placeholder service ID
+ok: make-card refuses placeholder API name
+ok: make-card future-date check is UTC explicit
+ok: make-card UTC date check
+ok: make-card documented parent symlink write succeeds
+ok: make-card follows a parent directory symlink as documented
 ok: make-card refuses unexpected overwrite
 ok: make-card force write over symlink succeeds
 ok: make-card never followed the output symlink
@@ -384,17 +453,106 @@ ok: duplicate upokt broadcast nothing
 ok: paginated balance followed to the upokt page
 ok: balance pagination followed next_key
 ok: malformed balance next_key refused
+ok: balance whitespace-next-key refused
+ok: balance whitespace-next-key broadcast nothing
+ok: balance invalid-base64-next-key refused
+ok: balance invalid-base64-next-key broadcast nothing
+ok: balance missing-pagination refused
+ok: balance missing-pagination broadcast nothing
+ok: balance missing-total refused
+ok: balance missing-total broadcast nothing
+ok: balance total-mismatch refused
+ok: balance total-mismatch broadcast nothing
+ok: balance total-exceeded refused
+ok: balance total-exceeded broadcast nothing
+ok: balance total-changes refused
+ok: balance total-changes broadcast nothing
+ok: balance next-key-after-total refused
+ok: balance next-key-after-total broadcast nothing
 ok: owner update without CONFIRM_UPDATE refused
 ok: unconfirmed update broadcast nothing
 ok: update comparison prints existing and new
 ok: mainnet owner update succeeds with update wording
 ok: broadcast malformed exits nonzero
 ok: broadcast malformed warns against blind retry
+ok: broadcast malformed never polled a malformed txhash
 ok: broadcast no-txhash exits nonzero
 ok: broadcast no-txhash warns against blind retry
+ok: broadcast no-txhash never polled a malformed txhash
+ok: broadcast lowercase-txhash exits nonzero
+ok: broadcast lowercase-txhash warns against blind retry
+ok: broadcast lowercase-txhash never polled a malformed txhash
+ok: broadcast short-txhash exits nonzero
+ok: broadcast short-txhash warns against blind retry
+ok: broadcast short-txhash never polled a malformed txhash
+ok: broadcast nonhex-txhash exits nonzero
+ok: broadcast nonhex-txhash warns against blind retry
+ok: broadcast nonhex-txhash never polled a malformed txhash
+ok: broadcast numeric-txhash exits nonzero
+ok: broadcast numeric-txhash warns against blind retry
+ok: broadcast numeric-txhash never polled a malformed txhash
 ok: broadcast fail exits nonzero
 ok: broadcast fail warns against blind retry
+ok: broadcast fail never polled a malformed txhash
 ok: malformed query-tx output retried to commitment
+ok: strict integer string code and integer height commit
+ok: query tx missing-code never commits
+ok: query tx missing-code prints no commitment
+ok: query tx missing-code fails closed
+ok: query tx null-code never commits
+ok: query tx null-code prints no commitment
+ok: query tx null-code fails closed
+ok: query tx bool-code never commits
+ok: query tx bool-code prints no commitment
+ok: query tx bool-code fails closed
+ok: query tx fractional-code never commits
+ok: query tx fractional-code prints no commitment
+ok: query tx fractional-code fails closed
+ok: query tx fractional-string-code never commits
+ok: query tx fractional-string-code prints no commitment
+ok: query tx fractional-string-code fails closed
+ok: query tx negative-code never commits
+ok: query tx negative-code prints no commitment
+ok: query tx negative-code fails closed
+ok: query tx nonnumeric-code never commits
+ok: query tx nonnumeric-code prints no commitment
+ok: query tx nonnumeric-code fails closed
+ok: query tx missing-height never commits
+ok: query tx missing-height prints no commitment
+ok: query tx missing-height fails closed
+ok: query tx null-height never commits
+ok: query tx null-height prints no commitment
+ok: query tx null-height fails closed
+ok: query tx bool-height never commits
+ok: query tx bool-height prints no commitment
+ok: query tx bool-height fails closed
+ok: query tx fractional-height never commits
+ok: query tx fractional-height prints no commitment
+ok: query tx fractional-height fails closed
+ok: query tx fractional-string-height never commits
+ok: query tx fractional-string-height prints no commitment
+ok: query tx fractional-string-height fails closed
+ok: query tx negative-height never commits
+ok: query tx negative-height prints no commitment
+ok: query tx negative-height fails closed
+ok: query tx zero-height never commits
+ok: query tx zero-height prints no commitment
+ok: query tx zero-height fails closed
+ok: query tx nonnumeric-height never commits
+ok: query tx nonnumeric-height prints no commitment
+ok: query tx nonnumeric-height fails closed
+ok: query tx malformed-txhash never commits
+ok: query tx malformed-txhash prints no commitment
+ok: query tx malformed-txhash fails closed
+ok: query tx lowercase-txhash never commits
+ok: query tx lowercase-txhash prints no commitment
+ok: query tx lowercase-txhash fails closed
+ok: query tx mismatched-txhash never commits
+ok: query tx mismatched-txhash prints no commitment
+ok: query tx mismatched-txhash fails closed
+ok: query tx missing-txhash never commits
+ok: query tx missing-txhash prints no commitment
+ok: query tx missing-txhash fails closed
 ok: dry run with planted unsigned-tx symlink refused
 ok: dry run never followed the unsigned-tx symlink
 ok: verify PYTHONOPTIMIZE mismatched owner fails
@@ -403,6 +561,27 @@ ok: verify clean backend environment passes
 ok: verify clean environment reached PASS
 ok: check-api-name page-count-total run succeeds
 ok: check-api-name passes --page-count-total
+ok: signer with bad bech32 checksum refused
+ok: bad signer checksum broadcast nothing
+ok: bad signer checksum named
+ok: existing owner with bad bech32 checksum refused
+ok: bad owner checksum broadcast nothing
+ok: verify expected owner bad checksum fails
+ok: verify bad owner checksum named
+ok: verify overlong SERVICE_ID fails
+ok: verify overlong SERVICE_ID named
+ok: verify ignores EXPECTED_VERSION override
+ok: verify fixed version still passes
+ok: deploy check refuses relay.your-domain.com in Caddyfile
+ok: deploy check names Caddyfile.example
+ok: deploy check never passes your-domain
+ok: deploy check passes substituted files
+ok: deploy check prints no placeholders left
+ok: deploy check missing Caddyfile.example fails
+ok: deploy check missing file named
+ok: deploy check grep error fails closed
+ok: deploy grep error is named as a check failure
+ok: deploy grep error never passes
 PASS: all script tests passed
 Raw stderr:
 (empty)
@@ -438,4 +617,6 @@ sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
 PASS: backend, identity, health, fingerprint, and on-chain record verified
 Raw stderr:
 (empty)
+
+Note: POCKETD_NODE is the author's sandbox RPC forwarder. A normal machine uses pocketd on PATH and omits the node override.
 
