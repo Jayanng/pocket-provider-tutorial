@@ -33,8 +33,6 @@ That service ID is taken, because it is mine. You pick your own unique
 ID and use it everywhere. The tutorial threads one variable,
 `SERVICE_ID`, through every step so the pieces cannot drift apart.
 
-Query them again before you transact. Governance can change them.
-
 ## Start here
 
 ```bash
@@ -92,8 +90,6 @@ Full detail in [Part 8](docs/08-deploy-on-mainnet.md).
 | Application stake for relay tests | 1,000 POKT | Locked; your relays burn from it |
 | Operator balance | Hold 10 POKT | Claim and proof fees |
 | Infrastructure | Your hosting bill | Backend, RelayMiner, Redis, TLS |
-
-That is the large number, and the tutorial says so plainly.
 
 ## Proof
 
