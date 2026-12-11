@@ -1,0 +1,90 @@
+# Evidence 11: clean reproduction from a fresh copy
+
+The repo was copied to a fresh directory without .git, build
+output, or caches. Backend tests, script guard tests, and the live
+Beta verification ran there. The live verification needs network
+access and pocketd; in this sandbox it used POCKETD_BIN and the
+local RPC forwarder. A normal machine uses pocketd on PATH and
+omits the node override.
+
+## Backend tests in a fresh copy
+
+Date: 2026-12-11
+Command: python3 -m unittest discover -s tests
+Exit status: 0
+
+Raw output:
+.{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.17}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.468}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.79}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.223}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.377}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.468}
+..{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.461}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.31}
+.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.329}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.388}
+.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.178}
+.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.25}
+.
+----------------------------------------------------------------------
+Ran 14 tests in 1.068s
+
+OK
+
+## Script tests in a fresh copy
+
+Date: 2026-12-11
+Command: bash tests/test_scripts.sh
+Exit status: 0
+
+Raw output:
+ok: missing SERVICE_ID refused
+ok: mainnet test keyring refused
+ok: mainnet test keyring refused before any pocketd call
+ok: mainnet memory keyring refused
+ok: mainnet without confirmation refused
+ok: mainnet fake registration succeeds
+ok: mainnet defaults to the os keyring
+ok: mainnet broadcast never passes --yes
+ok: guide gas pattern used
+ok: mainnet wrong confirmation refused
+ok: no broadcast after a wrong confirmation
+ok: taken ID refused
+ok: owner update succeeds
+ok: dry run succeeds
+ok: dry run broadcast nothing
+ok: verify without pocketd fails
+ok: verify custom ID without owner fails
+ok: make-card refuses http docs URL
+ok: make-card refuses bad API name
+PASS: all script tests passed
+
+## Live verification from a fresh copy
+
+Date: 2026-12-11
+Command: ./examples/verify.sh
+Exit status: 0
+
+Raw output:
+== identity ==
+{"service": "text-fingerprint-v1", "version": "0.2.0"}
+identity ok: text-fingerprint-v1 0.2.0
+== health ==
+{"status": "ok", "service": "text-fingerprint-v1", "version": "0.2.0", "self_test": "passed"}
+health ok: readiness and fingerprint self-test passed
+== fingerprint ==
+{"sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356", "bytes": 14, "characters": 14, "words": 2, "lines": 1}
+fingerprint fields ok: {'sha256': 'bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356', 'bytes': 14, 'characters': 14, 'words': 2, 'lines': 1}
+== independent cross-check ==
+bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356
+MATCH: backend hash equals the independent SHA-256
+== bad input refused ==
+{"error": "expected JSON with a text string"}
+bad input ok: HTTP 400 with a JSON error
+== service live on beta ==
+on-chain record ok: {'id': 'text-fingerprint-v1', 'name': 'Text Fingerprint', 'compute_units_per_relay': '500', 'owner_address': 'pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2'}
+== raw card byte comparison ==
+cmp: examples/card.json and the on-chain card are byte identical
+sha256: 9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3
+PASS: backend, identity, health, fingerprint, and on-chain record verified

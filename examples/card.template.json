@@ -1,0 +1,78 @@
+{
+    "access": "public",
+    "apis": [
+        "__API_NAME__"
+    ],
+    "description": "Deterministic SHA-256 text fingerprints. POST /v1/fingerprint with {\"text\": \"...\"} returns {\"sha256\": \"...\", \"bytes\": 0, \"characters\": 0, \"words\": 0, \"lines\": 0}. Output is deterministic for identical input and any caller can verify it with sha256sum. Typical request is under 10 KB of text; maximum body is 1000000 bytes.",
+    "docs": "__DOCS_URL__",
+    "results": "deterministic",
+    "rpc_types": [
+        {
+            "backend_hint": "Text Fingerprint HTTP server, examples/backend.py; mount at /",
+            "intent": "expected",
+            "notes": "GET /v1/version, GET /v1/health, POST /v1/fingerprint with JSON {\"text\": \"...\"}. Inputs arrive in the body. Every response, including errors, is a JSON object. Typical response is under 200 bytes.",
+            "type": "REST"
+        }
+    ],
+    "schema": "pocket-service-card/v1",
+    "serving": {
+        "backend": "Python standard library HTTP server, examples/backend.py in the tutorial repo. Bind it to localhost or a private network behind the RelayMiner. Set SERVICE_ID to this service ID.",
+        "docs": "__OPERATOR_DOCS_URL__",
+        "healthcheck": [
+            {
+                "expect": {
+                    "json_path": "$.service",
+                    "matches": "^__SERVICE_ID__$"
+                },
+                "notes": "Identity probe. Pins the backend to this service ID.",
+                "request": {
+                    "method": "GET",
+                    "path": "/v1/version"
+                },
+                "rpc_type": "REST"
+            },
+            {
+                "expect": {
+                    "json_path": "$.status",
+                    "matches": "^ok$"
+                },
+                "notes": "Readiness probe. The backend also runs a fingerprint self-test before reporting ok.",
+                "request": {
+                    "method": "GET",
+                    "path": "/v1/health"
+                },
+                "rpc_type": "REST"
+            },
+            {
+                "expect": {
+                    "json_path": "$.sha256",
+                    "matches": "^bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356$"
+                },
+                "notes": "Functional probe. SHA-256 of the probe text, independently checkable with sha256sum.",
+                "request": {
+                    "body": {
+                        "text": "Pocket Network"
+                    },
+                    "method": "POST",
+                    "path": "/v1/fingerprint"
+                },
+                "rpc_type": "REST"
+            }
+        ],
+        "implementations": [
+            "text-fingerprint >= 0.2.0"
+        ],
+        "min_disk_gb": 1,
+        "min_ram_gb": 1,
+        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers within milliseconds for typical text, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
+    },
+    "specs": [
+        {
+            "api": "__API_NAME__",
+            "kind": "openapi",
+            "notes": "Replace with a version-addressed URL for your deployment and add sha256 only once that URL is frozen.",
+            "url": "__SPEC_URL__"
+        }
+    ],
+    "updated": "__UPDATED_DATE__"
+}

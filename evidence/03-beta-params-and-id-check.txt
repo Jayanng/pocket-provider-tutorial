@@ -1,6 +1,13 @@
-$ pocketd version
-0.1.37
-$ pocketd query service params --network=beta -o json
+# Evidence 03: Beta parameters, taken ID, API name, price distribution
+
+## Beta service params
+
+Date: 2026-12-11
+Command: pocketd query service params --network=beta -o json
+Exit status: 0
+Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
+
+Raw output:
 {
   "params": {
     "add_service_fee": {
@@ -10,9 +17,104 @@ $ pocketd query service params --network=beta -o json
     "target_num_relays": "100000"
   }
 }
-# add_service_fee 1000000000 upokt = 1,000 POKT (1 POKT = 1,000,000 upokt), read live on Beta
-$ curl -s https://sauron-rpc.beta.infra.pocket.network/status  # abridged
-latest_block_height: 896438
-network: pocket-lego-testnet
-$ pocketd query service show-service text-fingerprint-v1 --network=beta -o json   # before registration
-rpc error: code = NotFound desc = service ID not found: "text-fingerprint-v1"
+
+## Beta shared params
+
+Date: 2026-12-11
+Command: pocketd query shared params --network=beta -o json
+Exit status: 0
+Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
+
+Raw output:
+{
+  "params": {
+    "num_blocks_per_session": "20",
+    "grace_period_end_offset_blocks": "10",
+    "claim_window_open_offset_blocks": "11",
+    "claim_window_close_offset_blocks": "10",
+    "proof_window_open_offset_blocks": "1",
+    "proof_window_close_offset_blocks": "10",
+    "supplier_unbonding_period_sessions": "86",
+    "application_unbonding_period_sessions": "2",
+    "compute_units_to_tokens_multiplier": "40000",
+    "gateway_unbonding_period_sessions": "2",
+    "compute_unit_cost_granularity": "1000000",
+    "session_grid_anchor_height": "453361",
+    "session_number_at_anchor": "9245"
+  }
+}
+
+## Beta supplier params
+
+Date: 2026-12-11
+Command: pocketd query supplier params --network=beta -o json
+Exit status: 0
+Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
+
+Raw output:
+{"params":{"min_stake":{"denom":"upokt","amount":"59500000000"},"staking_fee":{"denom":"upokt","amount":"1"},"min_stake_included_services":"1","stake_per_additional_service":{"denom":"upokt","amount":"0"}}}
+
+## Beta application params
+
+Date: 2026-12-11
+Command: pocketd query application params --network=beta -o json
+Exit status: 0
+Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
+
+Raw output:
+{"params":{"max_delegated_gateways":"7","min_stake":{"denom":"upokt","amount":"1000000000"}}}
+
+## The author's ID is now taken on Beta
+
+Date: 2026-12-11
+Command: pocketd query service show-service text-fingerprint-v1 --network=beta -o json
+Exit status: 0
+Note: Sandbox capture added --node tcp://127.0.0.1:26657, a local RPC forwarder. A normal machine omits it.
+
+Raw output:
+{
+  "service": {
+    "id": "text-fingerprint-v1",
+    "name": "Text Fingerprint",
+    "compute_units_per_relay": "500",
+    "owner_address": "pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2",
+    "metadata": {
+      "card": "ewogICAgImFjY2VzcyI6ICJwdWJsaWMiLAogICAgImFwaXMiOiBbCiAgICAgICAgInRleHQtZmluZ2VycHJpbnQtYXBpIgogICAgXSwKICAgICJkZXNjcmlwdGlvbiI6ICJEZXRlcm1pbmlzdGljIFNIQS0yNTYgdGV4dCBmaW5nZXJwcmludHMgd2l0aCBieXRlLCBjaGFyYWN0ZXIsIHdvcmQgYW5kIGxpbmUgY291bnRzLiBBbnkgY2FsbGVyIGNhbiB2ZXJpZnkgYW4gYW5zd2VyIGluZGVwZW5kZW50bHkgd2l0aCBzaGEyNTZzdW0uIiwKICAgICJyZXN1bHRzIjogImRldGVybWluaXN0aWMiLAogICAgInJwY190eXBlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAgICJiYWNrZW5kX2hpbnQiOiAidGV4dC1maW5nZXJwcmludCBIVFRQIHNlcnZlcjsgbW91bnQgYXQgLyIsCiAgICAgICAgICAgICJpbnRlbnQiOiAiZXhwZWN0ZWQiLAogICAgICAgICAgICAibm90ZXMiOiAiR0VUIC92MS9oZWFsdGgsIFBPU1QgL3YxL2ZpbmdlcnByaW50IHdpdGggSlNPTiB7XCJ0ZXh0XCI6IFwiLi4uXCJ9LiBFdmVyeSByZXNwb25zZSBpcyBhIEpTT04gb2JqZWN0LiIsCiAgICAgICAgICAgICJ0eXBlIjogIlJFU1QiCiAgICAgICAgfQogICAgXSwKICAgICJzY2hlbWEiOiAicG9ja2V0LXNlcnZpY2UtY2FyZC92MSIsCiAgICAic2VydmluZyI6IHsKICAgICAgICAiYmFja2VuZCI6ICJQeXRob24gc3RhbmRhcmQgbGlicmFyeSBIVFRQIHNlcnZlciwgZXhhbXBsZXMvYmFja2VuZC5weSBpbiB0aGUgdHV0b3JpYWwgcmVwby4iLAogICAgICAgICJoZWFsdGhjaGVjayI6IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICAgImV4cGVjdCI6IHsKICAgICAgICAgICAgICAgICAgICAianNvbl9wYXRoIjogIiQuc3RhdHVzIiwKICAgICAgICAgICAgICAgICAgICAibWF0Y2hlcyI6ICJeb2skIgogICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgICJub3RlcyI6ICJSZWFkaW5lc3MgcHJvYmUuIiwKICAgICAgICAgICAgICAgICJyZXF1ZXN0IjogewogICAgICAgICAgICAgICAgICAgICJtZXRob2QiOiAiR0VUIiwKICAgICAgICAgICAgICAgICAgICAicGF0aCI6ICIvdjEvaGVhbHRoIgogICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgICJycGNfdHlwZSI6ICJSRVNUIgogICAgICAgICAgICB9CiAgICAgICAgXSwKICAgICAgICAiaW1wbGVtZW50YXRpb25zIjogWwogICAgICAgICAgICAidGV4dC1maW5nZXJwcmludCA+PSAwLjEuMCIKICAgICAgICBdLAogICAgICAgICJtaW5fZGlza19nYiI6IDEsCiAgICAgICAgIm1pbl9yYW1fZ2IiOiAxLAogICAgICAgICJub3RlcyI6ICJHYXRld2F5IG9wZXJhdG9yczogY29uZmlndXJlIGFzIHR5cGUgcGFzc3Rocm91Z2ggd2l0aCBycGNfdHlwZXMgW1wicmVzdFwiXS4iCiAgICB9LAogICAgInVwZGF0ZWQiOiAiMjAyNi0xMi0xMSIKfQo="
+    }
+  }
+}
+
+## Historical pre-registration ID check
+
+Date: 2026-12-11, before registration
+Command: pocketd query service show-service text-fingerprint-v1 --network=beta -o json
+Exit status: 1
+
+Raw output:
+Error: rpc error: code = NotFound desc = service not found: text-fingerprint-v1: key not found
+
+That NotFound result was true before the author registered the ID.
+It is not what a reader gets now. The query above shows the ID
+registered to the author. Readers check their own chosen ID and
+expect NotFound for that ID before registering.
+
+## API name claim check on Beta
+
+Date: 2026-12-11
+Command: python3 examples/check-api-name.py text-fingerprint-api --network beta --allow-service text-fingerprint-v1
+Exit status: 0
+
+Raw output:
+checked 144 services on beta; text-fingerprint-api claimed by: ['text-fingerprint-v1']
+ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
+
+## Compute-unit distribution across registered services
+
+Date: 2026-12-11
+Command: pocketd query service all-services --page-limit 1000 on beta and main, summarized by percentile
+Exit status: 0
+Note: Summary computed from the raw all-services output on 2026-12-11.
+
+Raw output:
+beta services 144 min 1 p10 500 p25 1000 median 50000 p75 50000 p95 100000 max 500000 at_or_below_500 27 exactly_500 17
+main services 282 min 1 p10 889 p25 1579 median 5000 p75 100000 p95 100000 max 500000 at_or_below_500 18 exactly_500 0

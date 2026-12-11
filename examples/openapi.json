@@ -1,0 +1,211 @@
+{
+    "components": {
+        "schemas": {
+            "Error": {
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error"
+                ],
+                "type": "object"
+            }
+        }
+    },
+    "info": {
+        "description": "Deterministic SHA-256 text fingerprints. Every response, including errors, is a JSON object.",
+        "title": "Text Fingerprint API",
+        "version": "0.2.0"
+    },
+    "openapi": "3.1.0",
+    "paths": {
+        "/v1/fingerprint": {
+            "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "text": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "text"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "bytes": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "characters": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "lines": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "sha256": {
+                                            "pattern": "^[0-9a-f]{64}$",
+                                            "type": "string"
+                                        },
+                                        "words": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "sha256",
+                                        "bytes",
+                                        "characters",
+                                        "words",
+                                        "lines"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Deterministic fingerprint and counts"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Invalid input"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Body over 1000000 bytes"
+                    },
+                    "415": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Content-Type is not application/json"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded, when enabled"
+                    }
+                },
+                "summary": "Fingerprint a text"
+            }
+        },
+        "/v1/health": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "self_test": {
+                                            "enum": [
+                                                "passed"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "enum": [
+                                                "ok"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "version": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "service",
+                                        "version",
+                                        "self_test"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Ready to serve"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Self-test failed"
+                    }
+                },
+                "summary": "Readiness probe with fingerprint self-test"
+            }
+        },
+        "/v1/version": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "version": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "service",
+                                        "version"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Service identity"
+                    }
+                },
+                "summary": "Identity probe"
+            }
+        }
+    }
+}

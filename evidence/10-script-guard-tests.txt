@@ -1,0 +1,35 @@
+# Evidence 10: register and verify guard tests
+
+These tests use a fake pocketd that records its arguments. No
+transaction is broadcast. They prove the Mainnet test and memory
+keyring refusal, the os default, the confirmation gate, the absent
+--yes on Mainnet, taken-ID refusal, owner update, dry run, and
+that verify.sh fails instead of skipping without pocketd.
+
+## Script tests
+
+Date: 2026-12-11
+Command: bash tests/test_scripts.sh
+Exit status: 0
+
+Raw output:
+ok: missing SERVICE_ID refused
+ok: mainnet test keyring refused
+ok: mainnet test keyring refused before any pocketd call
+ok: mainnet memory keyring refused
+ok: mainnet without confirmation refused
+ok: mainnet fake registration succeeds
+ok: mainnet defaults to the os keyring
+ok: mainnet broadcast never passes --yes
+ok: guide gas pattern used
+ok: mainnet wrong confirmation refused
+ok: no broadcast after a wrong confirmation
+ok: taken ID refused
+ok: owner update succeeds
+ok: dry run succeeds
+ok: dry run broadcast nothing
+ok: verify without pocketd fails
+ok: verify custom ID without owner fails
+ok: make-card refuses http docs URL
+ok: make-card refuses bad API name
+PASS: all script tests passed

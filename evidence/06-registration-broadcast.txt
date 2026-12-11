@@ -1,7 +1,22 @@
-$ pocketd tx service add-service text-fingerprint-v1 "Text Fingerprint" 500 --card-file examples/card.json --from provider --keyring-backend test --network=beta --node=http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
-{"height":"0","txhash":"0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F","codespace":"","code":0,"data":"","raw_log":"","logs":[],"info":"","gas_wanted":"0","gas_used":"0","tx":null,"timestamp":"","events":[]}
-gas estimate: 154294
-# code 0 in sync broadcast mode means the mempool accepted the transaction.
-# The committed result is proven by query tx in evidence 07.
-# --node points at a local RPC forwarder used only in the author's sandbox;
-# omit it on a normal machine, --network=beta selects the public Beta RPC.
+# Evidence 06: Beta registration broadcast, historical
+
+Date: 2026-12-11
+Command as broadcast in the sandbox:
+pocketd tx service add-service text-fingerprint-v1 "Text Fingerprint" 500 --card-file examples/card.json --from provider --keyring-backend test --home ~/.pocket-provider-beta --network=beta --node http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
+Exit status: 0
+
+Two flags differ from the README reader command, honestly:
+1. --node http://127.0.0.1:26657 pointed at a local RPC forwarder
+   used in the author's sandbox. A normal machine omits it and
+   --network=beta selects the public Beta endpoints.
+2. --fees=1upokt was the fixed-fee pattern from the Accounts docs.
+   It committed. The service registration guide instead uses
+   --gas auto --gas-prices 1upokt --gas-adjustment 1.5, which is
+   what examples/register.sh uses now. At the gas wanted below,
+   the guide pattern prices the same transaction near 0.23 POKT.
+   The README reconciles both patterns.
+
+Broadcast result, summary of the raw JSON:
+txhash 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F
+Committed result is re-queried live in evidence 07.
+

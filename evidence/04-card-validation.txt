@@ -1,44 +1,47 @@
-$ pocketd tx service validate-card examples/card.json
+# Evidence 04: card generation and validation
+
+examples/card.json is the card registered on Beta for
+text-fingerprint-v1, byte for byte. The generated reader card adds
+an identity probe, a functional probe, a machine-readable spec
+link, and operator docs. Publishing a changed card for an existing
+service takes an update transaction, gas only.
+
+## Generate a reader card
+
+Date: 2026-12-11
+Command: python3 examples/make-card.py --service-id text-fingerprint-example-reader --api-name text-fingerprint-example-reader-api --docs-url https://example.org/text-fingerprint/docs --spec-url https://example.org/text-fingerprint/openapi/v1/openapi.json --operator-docs-url https://example.org/text-fingerprint/operators
+Exit status: 0
+Note: example.org URLs are placeholders. A reader uses their own published docs and spec URLs.
+
+Raw output:
+wrote /home/hatch/workspace/.scratch-pocketd/reader-card.json for text-fingerprint-example-reader, 3639 bytes
+validate it: pocketd tx service validate-card /home/hatch/workspace/.scratch-pocketd/reader-card.json
+
+## Validate the registered card
+
+Date: 2026-12-11
+Command: pocketd tx service validate-card examples/card.json
+Exit status: 0
+
+Raw output:
 ✅ valid service card: pocket-service-card/v1, 1403 bytes (onchain max 262144)
-$ cat examples/card.json
-{
-    "access": "public",
-    "apis": [
-        "text-fingerprint-api"
-    ],
-    "description": "Deterministic SHA-256 text fingerprints with byte, character, word and line counts. Any caller can verify an answer independently with sha256sum.",
-    "results": "deterministic",
-    "rpc_types": [
-        {
-            "backend_hint": "text-fingerprint HTTP server; mount at /",
-            "intent": "expected",
-            "notes": "GET /v1/health, POST /v1/fingerprint with JSON {\"text\": \"...\"}. Every response is a JSON object.",
-            "type": "REST"
-        }
-    ],
-    "schema": "pocket-service-card/v1",
-    "serving": {
-        "backend": "Python standard library HTTP server, examples/backend.py in the tutorial repo.",
-        "healthcheck": [
-            {
-                "expect": {
-                    "json_path": "$.status",
-                    "matches": "^ok$"
-                },
-                "notes": "Readiness probe.",
-                "request": {
-                    "method": "GET",
-                    "path": "/v1/health"
-                },
-                "rpc_type": "REST"
-            }
-        ],
-        "implementations": [
-            "text-fingerprint >= 0.1.0"
-        ],
-        "min_disk_gb": 1,
-        "min_ram_gb": 1,
-        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"]."
-    },
-    "updated": "2026-12-11"
-}
+
+## Validate the generated reader card
+
+Date: 2026-12-11
+Command: pocketd tx service validate-card build/card.json
+Exit status: 0
+
+Raw output:
+✅ valid service card: pocket-service-card/v1, 3639 bytes (onchain max 262144)
+
+## Card sizes
+
+Date: 2026-12-11
+Command: wc -c examples/card.json examples/card.template.json
+Exit status: 0
+
+Raw output:
+1403 examples/card.json
+3480 examples/card.template.json
+4883 total

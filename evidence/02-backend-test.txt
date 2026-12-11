@@ -1,9 +1,110 @@
-$ curl -s localhost:18080/v1/health
-{"status": "ok", "service": "text-fingerprint-v1"}
-$ curl -s -X POST localhost:18080/v1/fingerprint -H "Content-Type: application/json" -d "{\"text\": \"Pocket Network\"}"
+# Evidence 02: backend identity, health, fingerprint, refusals, tests
+
+The backend ran on port 18080 for this capture to avoid clashing
+with anything on the default port 8080. The README shows the same
+commands on port 8080. SERVICE_ID was text-fingerprint-v1, the
+author's registered Beta service. A reader sets their own ID.
+
+## Identity probe
+
+Date: 2026-12-11
+Command: curl -s http://127.0.0.1:18080/v1/version
+Exit status: 0
+
+Raw output:
+{"service": "text-fingerprint-v1", "version": "0.2.0"}
+
+## Health probe with fingerprint self-test
+
+Date: 2026-12-11
+Command: curl -s http://127.0.0.1:18080/v1/health
+Exit status: 0
+
+Raw output:
+{"status": "ok", "service": "text-fingerprint-v1", "version": "0.2.0", "self_test": "passed"}
+
+## Fingerprint
+
+Date: 2026-12-11
+Command: curl -s -X POST http://127.0.0.1:18080/v1/fingerprint -H Content-Type: application/json -d {"text": "Pocket Network"}
+Exit status: 0
+
+Raw output:
 {"sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356", "bytes": 14, "characters": 14, "words": 2, "lines": 1}
-$ printf "Pocket Network" | sha256sum   # independent cross-check
-bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356  -
-$ curl -s -X POST localhost:18080/v1/fingerprint -H "Content-Type: application/json" -d "{\"text\": 42}"
-{"error": "expected JSON with a text string: text must be a string"}
+
+## Bad input refused with a JSON error
+
+Date: 2026-12-11
+Command: curl -s -w 
+HTTP %{http_code} -X POST http://127.0.0.1:18080/v1/fingerprint -H Content-Type: application/json -d {"text": 42}
+Exit status: 0
+
+Raw output:
+{"error": "expected JSON with a text string"}
 HTTP 400
+
+## Declared oversize body refused before reading
+
+Date: 2026-12-11
+Command: python3 -c import socket; s=socket.create_connection(('127.0.0.1',18080),timeout=5); s.sendall(b'POST /v1/fingerprint HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 1000001\r\nConnection: close\r\n\r\n'); print(s.makefile('rb').read().decode())
+Exit status: 0
+
+Raw output:
+HTTP/1.1 413 Request Entity Too Large
+Server: TextFingerprint 
+Date: Fri, 11 Dec 2026 08:36:09 GMT
+Content-Type: application/json
+Content-Length: 49
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+
+{"error": "body too large", "max_bytes": 1000000}
+
+## Independent cross-check
+
+Date: 2026-12-11
+Command: printf 'Pocket Network' | sha256sum
+Exit status: 0
+
+Raw output:
+bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356  -
+
+## Backend test suite
+
+Date: 2026-12-11
+Command: python3 -m unittest discover -s tests -v
+Exit status: 0
+Note: standalone per-request JSON access log lines omitted from this capture.
+
+Raw output:
+test_bad_input_is_json_400 (test_backend.BackendTest.test_bad_input_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.583}
+ok
+test_content_type_required (test_backend.BackendTest.test_content_type_required) ... {"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.252}
+ok
+test_declared_oversize_body_refused_before_read (test_backend.BackendTest.test_declared_oversize_body_refused_before_read) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.143}
+ok
+test_deeply_nested_json_is_json_400 (test_backend.BackendTest.test_deeply_nested_json_is_json_400) ... ok
+test_duplicate_content_length_refused (test_backend.BackendTest.test_duplicate_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.134}
+ok
+test_empty_and_unicode_text (test_backend.BackendTest.test_empty_and_unicode_text) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.349}
+ok
+test_every_method_and_error_is_json (test_backend.BackendTest.test_every_method_and_error_is_json) ... {"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.272}
+ok
+test_fingerprint_exact_fields (test_backend.BackendTest.test_fingerprint_exact_fields) ... ok
+test_head_has_headers_and_no_body (test_backend.BackendTest.test_head_has_headers_and_no_body) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.403}
+ok
+test_health_proves_fingerprint_path (test_backend.BackendTest.test_health_proves_fingerprint_path) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.188}
+ok
+test_identity_probe_pins_service_id (test_backend.BackendTest.test_identity_probe_pins_service_id) ... {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.18}
+ok
+test_malformed_json_and_surrogate_are_json_400 (test_backend.BackendTest.test_malformed_json_and_surrogate_are_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.336}
+ok
+test_negative_and_invalid_content_length_refused (test_backend.BackendTest.test_negative_and_invalid_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.138}
+ok
+test_rate_limit_when_enabled (test_backend.BackendTest.test_rate_limit_when_enabled) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.141}
+ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 1.030s
+
+OK

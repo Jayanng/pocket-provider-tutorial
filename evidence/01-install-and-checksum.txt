@@ -1,9 +1,37 @@
-$ curl -sL -o pocket_linux_amd64.tar.gz https://github.com/pokt-network/poktroll/releases/download/v0.1.37/pocket_linux_amd64.tar.gz
-$ curl -sL -o release_checksum https://github.com/pokt-network/poktroll/releases/download/v0.1.37/release_checksum
-$ grep pocket_linux_amd64.tar.gz release_checksum
+# Evidence 01: pocketd install and checksum
+
+The checksum file below is the release checksum file for v0.1.37,
+fetched 2026-12-11. The archive verified here is the Linux amd64
+archive. The README table gives the matching archive and checksum
+for Linux arm64 and both macOS builds.
+
+## Release checksum file
+
+Date: 2026-12-11
+Command: curl -sL -o release_checksum https://github.com/pokt-network/poktroll/releases/download/v0.1.37/release_checksum
+Exit status: 0
+
+Raw output:
+6f1dd7d5ade11f0f73742fcb7fb61ddf04fd38b1d294fe20bc265357a43bfa1b  pocket_darwin_amd64.tar.gz
+b945d77e92d614fb2c61b053a570ae4742b8b4b344f17889a5ac0f9b0b54200c  pocket_darwin_arm64.tar.gz
 e0c5d10bbfcc8cff23736a1b02b7e4066e4681f2b1d1a9596345fd8cedaa21be  pocket_linux_amd64.tar.gz
-$ echo 'e0c5d10bbfcc8cff23736a1b02b7e4066e4681f2b1d1a9596345fd8cedaa21be  pocket_linux_amd64.tar.gz' | sha256sum -c -
+a8e044b554567627871e40573446d37eeeede3786754e76f03e7d6f4f4340121  pocket_linux_arm64.tar.gz
+
+## Verify the Linux amd64 archive
+
+Date: 2026-12-11
+Command: grep pocket_linux_amd64.tar.gz release_checksum | sha256sum -c -
+Exit status: 0
+Note: On macOS, use shasum -a 256 -c with the matching line.
+
+Raw output:
 pocket_linux_amd64.tar.gz: OK
-$ tar -xzf pocket_linux_amd64.tar.gz
-$ ./pocketd version
+
+## Extracted binary version
+
+Date: 2026-12-11
+Command: ./pocketd version
+Exit status: 0
+
+Raw output:
 0.1.37

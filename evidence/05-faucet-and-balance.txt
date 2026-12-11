@@ -1,17 +1,41 @@
-$ pocketd keys show provider -a --keyring-backend test --home ~/.pocket-provider-beta
+# Evidence 05: Beta account, faucet funding, and balance
+
+## Key creation handling
+
+Date: 2026-12-11
+Command form: pocketd keys add provider-beta --keyring-backend test --home ~/.pocket-provider-beta
+Exit status: 0
+
+The mnemonic printed by that command was written down offline and
+never captured into this repo, a log, or evidence. The keyring lives
+outside the repo. Only the public address is recorded here:
 pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2
-$ curl -s https://faucet.beta.pocket.network/config.json
-{"sample":{"beta-mact":"pokt1fpxstscnqtzc9tq0u0nlvg69hqt6zhaxyka2mj","beta-pokt":"pokt1fpxstscnqtzc9tq0u0nlvg69hqt6zhaxyka2mj"},"blockchains":["beta-mact","beta-pokt"],"chains":[{"id":"beta-mact","label":"Beta","chainId":"pocket-lego-testnet","chainType":"BETA","tokenName":"MACT","txAmount":1,"limitAddress":1,"limitHours":24,"oneTimeOnly":true,"isBeta":true},{"id":"beta-pokt","label":"Beta","chainId":"pocket-lego-testnet","chainType":"BETA","tokenName":"POKT","txAmount":100000,"limitAddress":2,"limitHours":24,"oneTimeOnly":false,"isBeta":true}]}
-# web faucet API, the same call its page makes; the pocketd CLI faucet is intentionally unsupported
-$ curl -s https://faucet.beta.pocket.network/send/beta-pokt/<address>
-{"result":{"code":0,"height":896438,"txhash":"3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28"}}
-HTTP 200
-$ pocketd query bank balances <address> --network=beta -o json
+
+## Faucet grant, historical
+
+Date: 2026-12-11
+Method: Beta web faucet at https://faucet.beta.pocket.network
+Grant: 100000 test POKT
+Committed: code 0 at Beta height 896438
+Txhash: 3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28
+
+The CLI faucet command is intentionally unsupported. The web faucet
+is the working route. After funding, poll the balance until the
+grant appears; the README gives the loop.
+
+## Current signer balance on Beta
+
+Date: 2026-12-11
+Command: pocketd query bank balances pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2 --network=beta -o json
+Exit status: 0
+Note: 100000 POKT grant minus 1000 POKT add_service_fee minus 1 upokt gas equals 98999999999 upokt. Sandbox capture added --node tcp://127.0.0.1:26657.
+
+Raw output:
 {
   "balances": [
     {
       "denom": "upokt",
-      "amount": "100000000000"
+      "amount": "98999999999"
     }
   ],
   "pagination": {

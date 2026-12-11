@@ -1,0 +1,84 @@
+# Evidence 08: Mainnet parameters, read only
+
+These are live read-only queries from 2026-12-11, so the Mainnet
+instructions in the README carry real numbers. Query them again before any
+Mainnet transaction; governance can change them.
+
+## Mainnet service params
+
+Date: 2026-12-11
+Command: pocketd query service params --network=main -o json
+Exit status: 0
+
+Raw output:
+{
+  "params": {
+    "add_service_fee": {
+      "denom": "upokt",
+      "amount": "1000000000"
+    },
+    "target_num_relays": "100000"
+  }
+}
+
+## Mainnet shared params
+
+Date: 2026-12-11
+Command: pocketd query shared params --network=main -o json
+Exit status: 0
+
+Raw output:
+{
+  "params": {
+    "num_blocks_per_session": "20",
+    "grace_period_end_offset_blocks": "10",
+    "claim_window_open_offset_blocks": "11",
+    "claim_window_close_offset_blocks": "10",
+    "proof_window_open_offset_blocks": "1",
+    "proof_window_close_offset_blocks": "10",
+    "supplier_unbonding_period_sessions": "1429",
+    "application_unbonding_period_sessions": "3",
+    "compute_units_to_tokens_multiplier": "200000",
+    "gateway_unbonding_period_sessions": "3",
+    "compute_unit_cost_granularity": "1000000",
+    "session_grid_anchor_height": "831001",
+    "session_number_at_anchor": "13851"
+  }
+}
+
+## Mainnet supplier params
+
+Date: 2026-12-11
+Command: pocketd query supplier params --network=main -o json
+Exit status: 0
+
+Raw output:
+{"params":{"min_stake":{"denom":"upokt","amount":"59500000000"},"staking_fee":{"denom":"upokt","amount":"1"},"min_stake_included_services":"1","stake_per_additional_service":{"denom":"upokt","amount":"0"}}}
+
+## Mainnet application params
+
+Date: 2026-12-11
+Command: pocketd query application params --network=main -o json
+Exit status: 0
+
+Raw output:
+{"params":{"max_delegated_gateways":"7","min_stake":{"denom":"upokt","amount":"1000000000"}}}
+
+## Author service ID on Mainnet
+
+Date: 2026-12-11
+Command: pocketd query service show-service text-fingerprint-v1 --network=main -o json
+Exit status: 1
+
+Raw output:
+rpc error: code = NotFound desc = service ID not found: "text-fingerprint-v1"
+
+## API name claim check on Mainnet
+
+Date: 2026-12-11
+Command: python3 examples/check-api-name.py text-fingerprint-api --network main
+Exit status: 0
+
+Raw output:
+checked 282 services on main; text-fingerprint-api claimed by: nobody
+ok: text-fingerprint-api is free to claim on main

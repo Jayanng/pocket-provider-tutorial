@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Backend tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Script guard tests
+        run: bash tests/test_scripts.sh
+      - name: Shell syntax
+        run: bash -n examples/register.sh examples/verify.sh tests/test_scripts.sh
+      - name: Generated card is valid JSON with no placeholders
+        run: |
+          python3 examples/make-card.py \
+            --service-id text-fingerprint-ci \
+            --api-name text-fingerprint-ci-api \
+            --docs-url https://example.org/docs \
+            --spec-url https://example.org/openapi.json \
+            --operator-docs-url https://example.org/operators \
+            --output build/card.json
+          python3 -m json.tool build/card.json > /dev/null
+          python3 -m json.tool examples/openapi.json > /dev/null

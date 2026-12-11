@@ -1,0 +1,25 @@
+# Evidence 12: pricing arithmetic from live shared parameters
+
+Formula from the registration guide: cost per relay in upokt equals
+compute_units_per_relay times compute_units_to_tokens_multiplier
+divided by compute_unit_cost_granularity. Multipliers below are the
+live values queried 2026-12-11 in evidence 03 and 08: Beta 40000,
+Mainnet 200000, granularity 1000000 on both. At 500 compute units a
+relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times
+more in token terms, because the multiplier differs.
+
+## Cost per relay by compute units
+
+Date: 2026-12-11
+Command: python3 pricing calculation from the live parameters
+Exit status: 0
+
+Raw output:
+beta 500 compute units -> 20 upokt = 2e-05 POKT per relay
+beta 1000 compute units -> 40 upokt = 4e-05 POKT per relay
+beta 5000 compute units -> 200 upokt = 0.0002 POKT per relay
+beta 50000 compute units -> 2000 upokt = 0.002 POKT per relay
+main 500 compute units -> 100 upokt = 0.0001 POKT per relay
+main 1000 compute units -> 200 upokt = 0.0002 POKT per relay
+main 5000 compute units -> 1000 upokt = 0.001 POKT per relay
+main 50000 compute units -> 10000 upokt = 0.01 POKT per relay

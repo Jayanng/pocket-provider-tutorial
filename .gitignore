@@ -2,5 +2,11 @@ __pycache__/
 *.pyc
 .pocket/
 keyring-test/
+keyring-file/
 secrets.txt
 *.mnemonic
+supplier-keys.yaml
+build/
+*.tar.gz
+release_checksum
+pocketd
