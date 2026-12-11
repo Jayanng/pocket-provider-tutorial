@@ -39,9 +39,12 @@
 #   POCKETD_HOME     optional pocketd home directory
 #   POCKETD_NODE     optional CometBFT RPC node override
 #   GAS_PRICES       default: 1upokt, the service guide pattern. Must be
-#                    a positive amount in upokt, at most 4upokt, so the
-#                    gas fee stays inside the 1 POKT buffer below at the
-#                    gas this transaction uses. Higher prices are refused.
+#                    a positive amount in upokt, at most 4upokt. The cap
+#                    limits the price only. It does not prove the final
+#                    fee fits the 1 POKT balance buffer, because that
+#                    also depends on the adjusted gas estimate: at
+#                    4upokt the buffer covers at most 250000 gas, and
+#                    at 1upokt at most 1000000 gas.
 #   ALLOW_UPDATE=1   update instead of refusing when the ID exists and the
 #                    signer is its owner. A broadcasting update also needs
 #                    CONFIRM_UPDATE set to the exact text
@@ -55,6 +58,11 @@
 #                    Audit fails. Refused without this explicit override.
 #   POCKETD_TIMEOUT_SECONDS
 #                    per-call pocketd timeout, default 60, from 1 to 600
+#   TX_POLL_ATTEMPTS commitment polling attempts, default 30, from 1
+#                    to 30. Tests shorten this; readers keep the default.
+#   TX_POLL_INTERVAL_SECONDS
+#                    seconds between commitment polls, default 5, from
+#                    0 to 5. Tests shorten this; readers keep the default.
 #
 # Safety switches fail closed: DRY_RUN, ALLOW_UPDATE, CONFIRM_MAINNET,
 # and ALLOW_LARGE_CARD must be exactly 0 or 1 when set. Any other value,
@@ -64,15 +72,19 @@
 # Balance gate: a brand new service that will broadcast must hold the live
 # add_service_fee plus a 1 POKT (1000000 upokt) gas buffer. An owner update
 # and a dry run do not pay the add_service_fee, so they require only that
-# same 1 POKT gas buffer.
+# same 1 POKT gas buffer. The buffer is a minimum balance rule, not a
+# proof that every possible adjusted gas estimate fits inside it.
 #
 # The existing-service check fails closed. The ID counts as free only when
-# show-service exits nonzero with the exact live NotFound error naming
-# this service ID: rpc error: code = NotFound desc = service ID not
-# found: "<SERVICE_ID>". It counts as taken only when show-service exits
-# zero with a well formed record for this exact ID. Any other outcome, an
-# RPC outage, a timeout, malformed JSON, a missing owner, a NotFound for
-# a different ID, aborts before anything is broadcast.
+# show-service exits with status exactly 1, stdout is empty, and stderr
+# consists of exactly the one documented NotFound line naming this
+# service ID, allowing only a final newline: rpc error: code = NotFound
+# desc = service ID not found: "<SERVICE_ID>". It counts as taken only
+# when show-service exits zero with a well formed record for this exact
+# ID and a valid bech32 owner address. Any other outcome, an RPC outage,
+# a timeout, malformed JSON, a missing owner, extra output beside the
+# NotFound line, or a NotFound for a different ID, aborts before
+# anything is broadcast.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -100,10 +112,11 @@ for SWITCH in DRY_RUN ALLOW_UPDATE CONFIRM_MAINNET ALLOW_LARGE_CARD; do
     fi
   fi
 done
-for VALUE_NAME in SERVICE_ID SERVICE_NAME API_NAME KEY KEYRING_BACKEND \
-  CARD_FILE GAS_PRICES POCKETD_BIN POCKETD_HOME POCKETD_NODE DOCS_URL \
-  SPEC_URL OPERATOR_DOCS_URL CONFIRM_MAINNET_SPEND CONFIRM_UPDATE \
-  POCKETD_TIMEOUT_SECONDS; do
+for VALUE_NAME in SERVICE_ID SERVICE_NAME API_NAME COMPUTE_UNITS KEY \
+  KEYRING_BACKEND CARD_FILE GAS_PRICES POCKETD_BIN POCKETD_HOME \
+  POCKETD_NODE DOCS_URL SPEC_URL OPERATOR_DOCS_URL \
+  CONFIRM_MAINNET_SPEND CONFIRM_UPDATE POCKETD_TIMEOUT_SECONDS \
+  TX_POLL_ATTEMPTS TX_POLL_INTERVAL_SECONDS; do
   eval "VALUE_SET=\${$VALUE_NAME+x}"
   if [ -n "$VALUE_SET" ]; then
     eval "VALUE_TEXT=\$$VALUE_NAME"
@@ -127,6 +140,32 @@ if [ "${#POCKETD_TIMEOUT_SECONDS}" -gt 3 ] \
   || [ "$POCKETD_TIMEOUT_SECONDS" -gt 600 ]; then
   echo "Refusing: POCKETD_TIMEOUT_SECONDS must be an integer from" >&2
   echo "1 to 600." >&2
+  exit 1
+fi
+TX_POLL_ATTEMPTS="${TX_POLL_ATTEMPTS:-30}"
+case "$TX_POLL_ATTEMPTS" in
+  ''|*[!0-9]*|0?*)
+    echo "Refusing: TX_POLL_ATTEMPTS must be an integer from 1 to 30." >&2
+    exit 1
+    ;;
+esac
+if [ "${#TX_POLL_ATTEMPTS}" -gt 2 ] || [ "$TX_POLL_ATTEMPTS" -lt 1 ] \
+  || [ "$TX_POLL_ATTEMPTS" -gt 30 ]; then
+  echo "Refusing: TX_POLL_ATTEMPTS must be an integer from 1 to 30." >&2
+  exit 1
+fi
+TX_POLL_INTERVAL_SECONDS="${TX_POLL_INTERVAL_SECONDS:-5}"
+case "$TX_POLL_INTERVAL_SECONDS" in
+  ''|*[!0-9]*|0?*)
+    echo "Refusing: TX_POLL_INTERVAL_SECONDS must be an integer from" >&2
+    echo "0 to 5." >&2
+    exit 1
+    ;;
+esac
+if [ "${#TX_POLL_INTERVAL_SECONDS}" -gt 1 ] \
+  || [ "$TX_POLL_INTERVAL_SECONDS" -gt 5 ]; then
+  echo "Refusing: TX_POLL_INTERVAL_SECONDS must be an integer from" >&2
+  echo "0 to 5." >&2
   exit 1
 fi
 
@@ -285,11 +324,13 @@ if [ "$COMPUTE_UNITS" -lt 1 ] || [ "$COMPUTE_UNITS" -gt 1048576 ]; then
   exit 1
 fi
 
-# Gas price: a positive upokt amount, capped so the fee cannot exceed
-# the protected 1 POKT buffer at the gas this transaction uses. The
-# author's registration used 152487 gas, about 231000 with the 1.5
-# adjustment, so 4upokt prices the fee near 0.93 POKT. Anything higher
-# is refused instead of silently spending past the buffer.
+# Gas price: a positive upokt amount, capped at 4upokt. The cap limits
+# the price only and does not calculate the adjusted gas estimate, so
+# it cannot by itself prove the fee fits the 1 POKT balance buffer. At
+# 4upokt that buffer covers at most 250000 adjusted gas. The author's
+# registration used 152487 gas, about 231000 with the 1.5 adjustment,
+# so 4upokt would have priced that fee near 0.93 POKT. A larger card or
+# a higher estimate can exceed the buffer.
 python3 -I - "$GAS_PRICES" <<'PYEOF'
 import re
 import sys
@@ -310,9 +351,9 @@ except InvalidOperation:
     value = Decimal(0)
 if value <= 0 or value > 4:
     print(
-        "Refusing: GAS_PRICES must be above 0 and at most 4upokt, so "
-        "the gas fee stays inside the 1 POKT buffer. Nothing was "
-        "broadcast.",
+        "Refusing: GAS_PRICES must be above 0 and at most 4upokt. "
+        "The cap limits price only; it does not prove the fee fits "
+        "the 1 POKT balance buffer. Nothing was broadcast.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -426,6 +467,8 @@ placeholder_patterns = [
     (r"replace_with", "a REPLACE_WITH placeholder"),
     (r"replace-with", "a replace-with placeholder"),
     (r"example\.(?:org|com|net)\b", "a reserved example host"),
+    (r"(?:[a-z0-9-]+\.)*your-domain\.com\b",
+     "the your-domain.com placeholder host"),
     (r"your-unique-suffix", "the tutorial placeholder suffix"),
     (r"pokt1replace", "a placeholder Pocket address"),
 ]
@@ -531,8 +574,13 @@ else:
     except ValueError:
         problems.append(f"card updated {updated!r} is not a real date")
     else:
-        if parsed_date > datetime.date.today():
-            problems.append(f"card updated {updated} is in the future")
+        utc_today = datetime.datetime.now(
+            datetime.timezone.utc
+        ).date()
+        if parsed_date > utc_today:
+            problems.append(
+                f"card updated {updated} is after the current UTC date"
+            )
 if problems:
     for problem in problems:
         print(f"Refusing: {problem}. Nothing was broadcast.",
@@ -555,13 +603,55 @@ else
     --keyring-backend="$KEYRING_BACKEND")"
 fi
 python3 -I - "$SIGNER_ADDRESS" <<'PYEOF'
-import re
 import sys
 
-if not re.fullmatch(r"pokt1[0-9a-z]{38}", sys.argv[1]):
+CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def valid_pokt_address(address):
+    if len(address) != 43 or not address.startswith("pokt1"):
+        return False
+    data_part = address[5:]
+    if any(char not in CHARSET for char in data_part):
+        return False
+    values = [CHARSET.index(char) for char in data_part]
+    # Bech32 checksum over hrp "pokt": expand the hrp, then polymod.
+    expanded = [ord(char) >> 5 for char in "pokt"] + [0] + [
+        ord(char) & 31 for char in "pokt"
+    ]
+    checksum = 1
+    generators = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD,
+                  0x2A1462B3]
+    for value in expanded + values:
+        top = checksum >> 25
+        checksum = ((checksum & 0x1FFFFFF) << 5) ^ value
+        for index in range(5):
+            if (top >> index) & 1:
+                checksum ^= generators[index]
+    if checksum != 1:
+        return False
+    # The 32 data values before the 6 checksum values must decode to
+    # exactly 20 payload bytes with no leftover padding bits set.
+    payload_values = values[:-6]
+    accumulator = 0
+    bits = 0
+    payload = []
+    for value in payload_values:
+        accumulator = (accumulator << 5) | value
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            payload.append((accumulator >> bits) & 0xFF)
+    return len(payload) == 20 and bits < 5 and (
+        (accumulator << (8 - bits)) & 0xFF
+    ) == 0
+
+
+if not valid_pokt_address(sys.argv[1]):
     print(
         "Refusing: pocketd returned an unexpected signer address "
-        f"{sys.argv[1]!r}. Nothing was broadcast.",
+        f"{sys.argv[1]!r}; it is not a valid pokt bech32 address "
+        "with a correct checksum. Nothing was broadcast.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -605,7 +695,6 @@ with open(sys.argv[3], encoding="utf-8", errors="replace") as handle:
     stderr = handle.read()
 service_id = sys.argv[4]
 network = sys.argv[5]
-combined = stdout + "\n" + stderr
 
 
 def refuse(reason):
@@ -618,18 +707,23 @@ def refuse(reason):
     raise SystemExit(1)
 
 
-# The exact live error shape, verified against Beta: a whole line
-# naming this service ID. A NotFound for another ID or account, an
-# Unimplemented error that merely contains the phrase, or a warning
-# line next to an Unavailable error must never read as free.
-exact_not_found = re.search(
-    r'^(?:Error: )?rpc error: code = NotFound desc = '
-    r'service ID not found: "' + re.escape(service_id) + r'"\s*$',
-    combined,
-    re.MULTILINE,
+# The exact live error shape, verified against Beta. Free requires
+# exit status exactly 1, empty stdout, and stderr consisting of
+# exactly this one documented line naming this service ID, allowing
+# only a final newline. Extra warnings, a second line, trailing
+# content, the line on stdout, or any other status must never read
+# as free.
+exact_not_found_line = (
+    'rpc error: code = NotFound desc = service ID not found: "'
+    + service_id
+    + '"'
 )
 if status != 0:
-    if exact_not_found and '"owner_address"' not in combined:
+    if (
+        status == 1
+        and stdout == ""
+        and stderr in (exact_not_found_line, exact_not_found_line + "\n")
+    ):
         print(json.dumps({"state": "free"}))
         raise SystemExit(0)
     detail = ""
@@ -639,9 +733,52 @@ if status != 0:
             detail = line[:200]
             break
     refuse(
-        f"show-service failed with exit {status} without the exact "
-        f"NotFound error for this ID ({detail or 'no error output'})"
+        f"show-service failed with exit {status} without the sole "
+        f"exact NotFound line for this ID on stderr "
+        f"({detail or 'no error output'})"
     )
+if stderr:
+    refuse("show-service exited 0 but also wrote to stderr")
+
+CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def valid_pokt_address(address):
+    if not isinstance(address, str):
+        return False
+    if len(address) != 43 or not address.startswith("pokt1"):
+        return False
+    data_part = address[5:]
+    if any(char not in CHARSET for char in data_part):
+        return False
+    values = [CHARSET.index(char) for char in data_part]
+    expanded = [ord(char) >> 5 for char in "pokt"] + [0] + [
+        ord(char) & 31 for char in "pokt"
+    ]
+    checksum = 1
+    generators = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD,
+                  0x2A1462B3]
+    for value in expanded + values:
+        top = checksum >> 25
+        checksum = ((checksum & 0x1FFFFFF) << 5) ^ value
+        for index in range(5):
+            if (top >> index) & 1:
+                checksum ^= generators[index]
+    if checksum != 1:
+        return False
+    accumulator = 0
+    bits = 0
+    payload = []
+    for value in values[:-6]:
+        accumulator = (accumulator << 5) | value
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            payload.append((accumulator >> bits) & 0xFF)
+    return len(payload) == 20 and bits < 5 and (
+        (accumulator << (8 - bits)) & 0xFF
+    ) == 0
+
 
 try:
     record = json.loads(stdout)
@@ -656,10 +793,11 @@ if service.get("id") != service_id:
         f"not {service_id!r}"
     )
 owner = service.get("owner_address")
-if not isinstance(owner, str) or not re.fullmatch(
-    r"pokt1[0-9a-z]{38}", owner or ""
-):
-    refuse("show-service record has no well formed owner_address")
+if not valid_pokt_address(owner):
+    refuse(
+        "show-service record owner_address is not a valid pokt "
+        "bech32 address with a correct checksum"
+    )
 name = service.get("name")
 if not isinstance(name, str) or not name:
     refuse("show-service record has no name")
@@ -807,6 +945,8 @@ trap 'rm -f "$BALANCE_PAGES_FILE"' EXIT
 PAGE_KEY=""
 SEEN_PAGE_KEYS=" "
 PAGE_COUNT=0
+EXPECTED_BALANCE_TOTAL=""
+COLLECTED_BALANCE_ENTRIES=0
 while :; do
   PAGE_COUNT=$((PAGE_COUNT + 1))
   if [ "$PAGE_COUNT" -gt 100 ]; then
@@ -834,36 +974,123 @@ while :; do
     fi
   fi
   printf '%s\n' "$BALANCE_PAGE_JSON" >> "$BALANCE_PAGES_FILE"
-  PAGE_KEY="$(printf '%s' "$BALANCE_PAGE_JSON" | python3 -I -c '
+  # --page-count-total was requested, so every page must carry a
+  # pagination object with a valid total. The next_key, when present
+  # and non-empty, must be canonical base64 with no whitespace or
+  # control characters. Anything else fails closed before the key is
+  # followed.
+  if ! PAGE_FIELDS="$(printf '%s' "$BALANCE_PAGE_JSON" | python3 -I -c '
+import base64
+import binascii
 import json
+import re
 import sys
+
+
+def refuse(reason):
+    print(
+        f"Refusing: {reason}. Nothing was broadcast.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
 
 try:
     doc = json.load(sys.stdin)
 except ValueError:
-    print("Refusing: bank balances query returned malformed JSON. "
-          "Nothing was broadcast.", file=sys.stderr)
-    raise SystemExit(1)
-pagination = doc.get("pagination") if isinstance(doc, dict) else None
-if pagination is None:
-    print("")
-    raise SystemExit(0)
+    refuse("bank balances query returned malformed JSON")
+if not isinstance(doc, dict):
+    refuse("bank balances output is not a JSON object")
+balances = doc.get("balances")
+if not isinstance(balances, list):
+    refuse("bank balances output has no balances list")
+pagination = doc.get("pagination")
 if not isinstance(pagination, dict):
-    print("Refusing: bank balances pagination is not an object. "
-          "Nothing was broadcast.", file=sys.stderr)
-    raise SystemExit(1)
+    refuse(
+        "bank balances output has no pagination object, although "
+        "--page-count-total was requested"
+    )
+if "total" not in pagination:
+    refuse(
+        "bank balances pagination has no total, although "
+        "--page-count-total was requested"
+    )
+raw_total = pagination["total"]
+if isinstance(raw_total, bool):
+    refuse(f"bank balances pagination total is not numeric: {raw_total!r}")
+if isinstance(raw_total, int):
+    total = raw_total
+elif isinstance(raw_total, str) and re.fullmatch(
+    r"0|[1-9][0-9]*", raw_total
+):
+    if len(raw_total) > 18:
+        refuse("bank balances pagination total has too many digits")
+    total = int(raw_total)
+else:
+    refuse(f"bank balances pagination total is not numeric: {raw_total!r}")
+if total < 0:
+    refuse(f"bank balances pagination total is negative: {total}")
 next_key = pagination.get("next_key")
 if next_key is None:
-    print("")
-elif isinstance(next_key, str):
-    print(next_key)
-else:
-    print("Refusing: bank balances next_key is not a string. "
-          "Nothing was broadcast.", file=sys.stderr)
-    raise SystemExit(1)
-')"
+    next_key = ""
+if not isinstance(next_key, str):
+    refuse("bank balances next_key is not a string")
+if next_key:
+    if any(
+        char.isspace() or ord(char) < 32 or ord(char) == 127
+        for char in next_key
+    ):
+        refuse(
+            "bank balances next_key contains whitespace or control "
+            "characters"
+        )
+    if len(next_key) > 4096 or len(next_key) % 4 != 0:
+        refuse("bank balances next_key is not canonical base64")
+    try:
+        decoded = base64.b64decode(next_key, validate=True)
+    except (binascii.Error, ValueError):
+        refuse("bank balances next_key is not canonical base64")
+    if not decoded or base64.b64encode(decoded).decode("ascii") != next_key:
+        refuse("bank balances next_key is not canonical base64")
+print(f"{total} {len(balances)} {next_key}")
+')"; then
+    exit 1
+  fi
+  PAGE_TOTAL="${PAGE_FIELDS%% *}"
+  PAGE_REST="${PAGE_FIELDS#* }"
+  PAGE_ENTRY_COUNT="${PAGE_REST%% *}"
+  PAGE_KEY="${PAGE_REST#* }"
+  if [ "$PAGE_KEY" = "$PAGE_REST" ]; then
+    PAGE_KEY=""
+  fi
+  if [ -z "$EXPECTED_BALANCE_TOTAL" ]; then
+    EXPECTED_BALANCE_TOTAL="$PAGE_TOTAL"
+  elif [ "$PAGE_TOTAL" != "$EXPECTED_BALANCE_TOTAL" ]; then
+    echo "Refusing: balance pagination total changed from" >&2
+    echo "$EXPECTED_BALANCE_TOTAL to $PAGE_TOTAL while paging." >&2
+    echo "Nothing was broadcast." >&2
+    exit 1
+  fi
+  COLLECTED_BALANCE_ENTRIES=$((COLLECTED_BALANCE_ENTRIES + PAGE_ENTRY_COUNT))
+  if [ "$COLLECTED_BALANCE_ENTRIES" -gt "$EXPECTED_BALANCE_TOTAL" ]; then
+    echo "Refusing: collected $COLLECTED_BALANCE_ENTRIES balance" >&2
+    echo "entries but pagination total is $EXPECTED_BALANCE_TOTAL." >&2
+    echo "Nothing was broadcast." >&2
+    exit 1
+  fi
   if [ -z "$PAGE_KEY" ]; then
+    if [ "$COLLECTED_BALANCE_ENTRIES" -ne "$EXPECTED_BALANCE_TOTAL" ]; then
+      echo "Refusing: balance pagination ended after" >&2
+      echo "$COLLECTED_BALANCE_ENTRIES entries but pagination total" >&2
+      echo "is $EXPECTED_BALANCE_TOTAL. Nothing was broadcast." >&2
+      exit 1
+    fi
     break
+  fi
+  if [ "$COLLECTED_BALANCE_ENTRIES" -eq "$EXPECTED_BALANCE_TOTAL" ]; then
+    echo "Refusing: balance pagination next_key is set although the" >&2
+    echo "total was already collected. Nothing was broadcast." >&2
+    exit 1
   fi
   case "$SEEN_PAGE_KEYS" in
     *" $PAGE_KEY "*)
@@ -931,18 +1158,69 @@ except OSError:
     refuse("could not read the collected balance pages")
 if not page_lines:
     refuse("bank balances query returned no pages")
+expected_total = None
 for line in page_lines:
     try:
         balance_doc = json.loads(line)
     except ValueError:
         refuse("bank balances query returned malformed JSON")
-    page_balances = (
-        balance_doc.get("balances")
-        if isinstance(balance_doc, dict) else None
-    )
+    if not isinstance(balance_doc, dict):
+        refuse("bank balances output is not a JSON object")
+    page_balances = balance_doc.get("balances")
     if not isinstance(page_balances, list):
         refuse("bank balances output has no balances list")
+    pagination = balance_doc.get("pagination")
+    if not isinstance(pagination, dict):
+        refuse(
+            "bank balances output has no pagination object, although "
+            "--page-count-total was requested"
+        )
+    if "total" not in pagination:
+        refuse(
+            "bank balances pagination has no total, although "
+            "--page-count-total was requested"
+        )
+    raw_total = pagination["total"]
+    if isinstance(raw_total, bool):
+        refuse(f"bank balances pagination total is not numeric: {raw_total!r}")
+    if isinstance(raw_total, int):
+        total = raw_total
+    elif isinstance(raw_total, str) and re.fullmatch(
+        r"0|[1-9][0-9]*", raw_total
+    ):
+        if len(raw_total) > 18:
+            refuse("bank balances pagination total has too many digits")
+        total = int(raw_total)
+    else:
+        refuse(
+            f"bank balances pagination total is not numeric: {raw_total!r}"
+        )
+    if total < 0:
+        refuse(f"bank balances pagination total is negative: {total}")
+    if expected_total is None:
+        expected_total = total
+    elif total != expected_total:
+        refuse(
+            f"bank balances pagination total changed from "
+            f"{expected_total} to {total} while paging"
+        )
+    next_key = pagination.get("next_key")
+    if next_key is not None and not isinstance(next_key, str):
+        refuse("bank balances next_key is not a string")
+    if isinstance(next_key, str) and any(
+        char.isspace() or ord(char) < 32 or ord(char) == 127
+        for char in next_key
+    ):
+        refuse(
+            "bank balances next_key contains whitespace or control "
+            "characters"
+        )
     balances.extend(page_balances)
+if expected_total is None or len(balances) != expected_total:
+    refuse(
+        f"collected {len(balances)} balance entries but pagination "
+        f"total is {expected_total}"
+    )
 balance = 0
 seen_denoms = set()
 for entry in balances:
@@ -1108,6 +1386,7 @@ if [ "$BROADCAST_STATUS" -ne 0 ]; then
 fi
 TXHASH="$(printf '%s' "$BROADCAST_JSON" | python3 -I -c '
 import json
+import re
 import sys
 
 try:
@@ -1116,10 +1395,14 @@ except ValueError:
     print("")
     raise SystemExit(0)
 txhash = doc.get("txhash") if isinstance(doc, dict) else None
-print(txhash if isinstance(txhash, str) else "")
+if isinstance(txhash, str) and re.fullmatch(r"[0-9A-F]{64}", txhash):
+    print(txhash)
+else:
+    print("")
 ')"
 if [ -z "$TXHASH" ]; then
-  echo "error: broadcast output was malformed or carried no txhash." >&2
+  echo "error: broadcast output was malformed or carried no valid" >&2
+  echo "txhash (exactly 64 uppercase hex characters)." >&2
   echo "The transaction may still have been accepted." >&2
   echo "Do not broadcast again blindly." >&2
   echo "Check the service record first:" >&2
@@ -1130,44 +1413,90 @@ fi
 
 echo "waiting for $TXHASH to commit on $NETWORK"
 ATTEMPT=0
-while [ "$ATTEMPT" -lt 30 ]; do
+while [ "$ATTEMPT" -lt "$TX_POLL_ATTEMPTS" ]; do
   ATTEMPT=$((ATTEMPT + 1))
   if TX_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
     "$POCKETD_BIN" query tx "$TXHASH" "$@" -o json 2>/dev/null)"; then
     # Malformed query output is retryable inside the bounded window,
-    # never a reason to crash or to declare success.
+    # never a reason to crash or to declare commitment. Commitment
+    # requires the exact txhash, a strict integer code, and a strict
+    # integer height greater than zero. Booleans, fractions, nulls,
+    # missing fields, negative values, and non-numeric strings are
+    # all malformed.
     TX_FIELDS="$(printf '%s' "$TX_JSON" | python3 -I -c '
 import json
+import re
 import sys
+
+expected_txhash = sys.argv[1]
+
+
+def strict_integer(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]*", value):
+        if len(value) > 18:
+            return None
+        return int(value)
+    return None
+
 
 try:
     doc = json.load(sys.stdin)
 except ValueError:
-    print(" ")
+    print("retry malformed-json")
     raise SystemExit(0)
 if not isinstance(doc, dict):
-    print(" ")
+    print("retry not-an-object")
     raise SystemExit(0)
-code = doc.get("code", "")
-height = doc.get("height", "")
-print(f"{code} {height}")
-' || echo " ")"
-    CODE="${TX_FIELDS%% *}"
-    HEIGHT="${TX_FIELDS#* }"
-    if [ -n "$CODE" ] && [ "$HEIGHT" != "0" ]; then
-      printf '%s\n' "$TX_JSON"
-      if [ "$CODE" != "0" ]; then
-        echo "error: transaction committed with code $CODE; read raw_log above" >&2
-        exit 1
-      fi
-      echo "committed: code 0 at height $HEIGHT"
-      echo "prove it any time with:"
-      echo "  SERVICE_ID=$SERVICE_ID EXPECTED_OWNER=$SIGNER_ADDRESS ./examples/verify.sh"
-      exit 0
-    fi
+txhash = doc.get("txhash")
+if (
+    not isinstance(txhash, str)
+    or not re.fullmatch(r"[0-9A-F]{64}", txhash)
+    or txhash != expected_txhash
+):
+    print("retry malformed-or-mismatched-txhash")
+    raise SystemExit(0)
+if "code" not in doc:
+    print("retry missing-code")
+    raise SystemExit(0)
+code = strict_integer(doc["code"])
+if code is None or code < 0:
+    print("retry malformed-code")
+    raise SystemExit(0)
+if "height" not in doc:
+    print("retry missing-height")
+    raise SystemExit(0)
+height = strict_integer(doc["height"])
+if height is None or height <= 0:
+    print("retry malformed-or-zero-height")
+    raise SystemExit(0)
+print(f"committed {code} {height}")
+' "$TXHASH" || echo "retry parser-failed")"
+    case "$TX_FIELDS" in
+      committed\ *)
+        TX_REST="${TX_FIELDS#committed }"
+        CODE="${TX_REST%% *}"
+        HEIGHT="${TX_REST#* }"
+        printf '%s\n' "$TX_JSON"
+        if [ "$CODE" != "0" ]; then
+          echo "error: transaction committed with code $CODE; read raw_log above" >&2
+          exit 1
+        fi
+        echo "committed: code 0 at height $HEIGHT"
+        echo "prove it any time with:"
+        echo "  SERVICE_ID=$SERVICE_ID EXPECTED_OWNER=$SIGNER_ADDRESS ./examples/verify.sh"
+        exit 0
+        ;;
+    esac
   fi
-  sleep 5
+  if [ "$ATTEMPT" -lt "$TX_POLL_ATTEMPTS" ]; then
+    sleep "$TX_POLL_INTERVAL_SECONDS"
+  fi
 done
 echo "error: $TXHASH did not commit within the polling window." >&2
+echo "Malformed query output never counts as commitment." >&2
 echo "Check it manually: pocketd query tx $TXHASH --network=$NETWORK -o json" >&2
 exit 1

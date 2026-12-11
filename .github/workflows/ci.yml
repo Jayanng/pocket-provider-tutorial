@@ -26,14 +26,15 @@ jobs:
           bash -n examples/register.sh
           bash -n examples/verify.sh
           bash -n tests/test_scripts.sh
+          bash -n examples/deploy/check-placeholders.sh
       - name: Generated card is valid JSON with no placeholders
         run: |
           python3 examples/make-card.py \
             --service-id text-fingerprint-ci \
             --api-name text-fingerprint-ci-api \
-            --docs-url https://docs.your-domain.com/docs \
-            --spec-url https://docs.your-domain.com/openapi.json \
-            --operator-docs-url https://docs.your-domain.com/operators \
+            --docs-url https://docs.fingerprint-docs.dev/docs \
+            --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+            --operator-docs-url https://docs.fingerprint-docs.dev/operators \
             --force --output build/card.json
           python3 -m json.tool build/card.json > /dev/null
           python3 -m json.tool examples/openapi.json > /dev/null
@@ -42,16 +43,17 @@ jobs:
           for bad_url in \
             "https://" \
             "https://example.org/docs" \
+            "https://docs.your-domain.com/docs" \
             "https://foo.internal/docs" \
             "https://exa mple.org/docs" \
-            'https://docs.your-domain.com/"><script>' \
+            'https://docs.fingerprint-docs.dev/"><script>' \
             "http://example.org/docs"; do
             if python3 examples/make-card.py \
               --service-id text-fingerprint-ci \
               --api-name text-fingerprint-ci-api \
               --docs-url "$bad_url" \
-              --spec-url https://docs.your-domain.com/openapi.json \
-              --operator-docs-url https://docs.your-domain.com/operators \
+              --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+              --operator-docs-url https://docs.fingerprint-docs.dev/operators \
               --force --output build/bad-card.json; then
               echo "FAIL: make-card accepted $bad_url"
               exit 1
@@ -60,12 +62,32 @@ jobs:
           if python3 examples/make-card.py \
             --service-id text-fingerprint-ci \
             --api-name text-fingerprint-ci-api \
-            --docs-url https://docs.your-domain.com/docs \
-            --spec-url https://docs.your-domain.com/openapi.json \
-            --operator-docs-url https://docs.your-domain.com/operators \
+            --docs-url https://docs.fingerprint-docs.dev/docs \
+            --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+            --operator-docs-url https://docs.fingerprint-docs.dev/operators \
             --updated 2026-13-40 \
             --force --output build/bad-card.json; then
             echo "FAIL: make-card accepted an invalid date"
+            exit 1
+          fi
+          if python3 examples/make-card.py \
+            --service-id text-fingerprint-your-unique-suffix \
+            --api-name text-fingerprint-ci-api \
+            --docs-url https://docs.fingerprint-docs.dev/docs \
+            --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+            --operator-docs-url https://docs.fingerprint-docs.dev/operators \
+            --force --output build/bad-card.json; then
+            echo "FAIL: make-card accepted a placeholder service ID"
+            exit 1
+          fi
+          if python3 examples/make-card.py \
+            --service-id text-fingerprint-ci \
+            --api-name text-fingerprint-your-unique-suffix-api \
+            --docs-url https://docs.fingerprint-docs.dev/docs \
+            --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+            --operator-docs-url https://docs.fingerprint-docs.dev/operators \
+            --force --output build/bad-card.json; then
+            echo "FAIL: make-card accepted a placeholder API name"
             exit 1
           fi
           echo "ok: make-card refused every invalid input"

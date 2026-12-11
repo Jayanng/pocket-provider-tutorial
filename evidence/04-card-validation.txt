@@ -1,20 +1,21 @@
 # Evidence 04: card generation and validation
 
-examples/card.json is the card registered on Beta for text-fingerprint-v1, byte for byte. The generated reader card adds an identity probe, a functional probe, a machine-readable spec link, and operator docs. Publishing a changed card for an existing service takes an update transaction, gas only. Reserved example hosts are refused by the generator, so the README example uses docs.your-domain.com URLs that a reader replaces with their own published pages.
+examples/card.json is the card registered on Beta for text-fingerprint-v1, byte for byte. The generated reader card adds an identity probe, a functional probe, a machine-readable spec link, and operator docs. Publishing a changed card for an existing service takes an update transaction, gas only. Placeholder hosts including your-domain.com and placeholder service IDs and API names containing your-unique-suffix are refused by the generator. The generated card below uses a non-placeholder stand-in domain, docs.fingerprint-docs.dev, only to prove generation and validation. That is not a claim that pages are published there. A reader replaces it with their own published docs and spec URLs.
 
-## Generate the README example reader card to build/card.json
+## Generate a reader card to build/card.json
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-your-unique-suffix --api-name text-fingerprint-your-unique-suffix-api --docs-url https://docs.your-domain.com/text-fingerprint/docs --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators --force --output build/card.json
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-reader-example --api-name text-fingerprint-reader-example-api --docs-url https://docs.fingerprint-docs.dev/text-fingerprint/docs --spec-url https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1/openapi.json --operator-docs-url https://docs.fingerprint-docs.dev/text-fingerprint/operators --force --output build/card.json
 Exit status: 0
 Raw stdout:
-wrote build/card.json for text-fingerprint-your-unique-suffix, 3934 bytes
+wrote build/card.json for text-fingerprint-reader-example, 3937 bytes
 validate it: pocketd tx service validate-card build/card.json
 Raw stderr:
 (empty)
-Note: docs.your-domain.com URLs stand in for the reader's own published docs and spec URLs. Reserved hosts such as example.org are refused. The generated file is build/card.json, the same path validated below and used as CARD_FILE in the README.
+
+Note: The stand-in domain is syntactically public and passes the generator rules. It does not prove any page is published there.
 
 ## Validate the registered card
 
@@ -36,16 +37,32 @@ Environment: inherited, no overrides
 Argv: /home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd tx service validate-card build/card.json
 Exit status: 0
 Raw stdout:
-✅ valid service card: pocket-service-card/v1, 3934 bytes (onchain max 262144)
+✅ valid service card: pocket-service-card/v1, 3937 bytes (onchain max 262144)
 Raw stderr:
 (empty)
+
+## Placeholder your-domain host refused
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-reader-example --api-name text-fingerprint-reader-example-api --docs-url https://docs.your-domain.com/docs --spec-url https://docs.fingerprint-docs.dev/openapi.json --operator-docs-url https://docs.fingerprint-docs.dev/operators --force --output build/bad-card.json
+Exit status: 2
+Raw stdout:
+(empty)
+Raw stderr:
+usage: make-card.py [-h] --service-id SERVICE_ID --api-name API_NAME
+                    --docs-url DOCS_URL --spec-url SPEC_URL
+                    --operator-docs-url OPERATOR_DOCS_URL [--output OUTPUT]
+                    [--force] [--allow-large-card] [--updated UPDATED]
+make-card.py: error: --docs-url must not use the reserved example host your-domain.com; publish the page at your own public hostname first: 'https://docs.your-domain.com/docs'
 
 ## Reserved example host refused
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-your-unique-suffix --api-name text-fingerprint-your-unique-suffix-api --docs-url https://example.org/docs --spec-url https://docs.your-domain.com/openapi.json --operator-docs-url https://docs.your-domain.com/operators --force --output build/bad-card.json
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-reader-example --api-name text-fingerprint-reader-example-api --docs-url https://example.org/docs --spec-url https://docs.fingerprint-docs.dev/openapi.json --operator-docs-url https://docs.fingerprint-docs.dev/operators --force --output build/bad-card.json
 Exit status: 2
 Raw stdout:
 (empty)
@@ -55,4 +72,36 @@ usage: make-card.py [-h] --service-id SERVICE_ID --api-name API_NAME
                     --operator-docs-url OPERATOR_DOCS_URL [--output OUTPUT]
                     [--force] [--allow-large-card] [--updated UPDATED]
 make-card.py: error: --docs-url must not use the reserved example host example.org; publish the page at your own public hostname first: 'https://example.org/docs'
+
+## Placeholder service ID refused
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-your-unique-suffix --api-name text-fingerprint-reader-example-api --docs-url https://docs.fingerprint-docs.dev/docs --spec-url https://docs.fingerprint-docs.dev/openapi.json --operator-docs-url https://docs.fingerprint-docs.dev/operators --force --output build/bad-card.json
+Exit status: 2
+Raw stdout:
+(empty)
+Raw stderr:
+usage: make-card.py [-h] --service-id SERVICE_ID --api-name API_NAME
+                    --docs-url DOCS_URL --spec-url SPEC_URL
+                    --operator-docs-url OPERATOR_DOCS_URL [--output OUTPUT]
+                    [--force] [--allow-large-card] [--updated UPDATED]
+make-card.py: error: service ID still contains the your-unique-suffix placeholder; choose your own unique ID
+
+## Placeholder API name refused
+
+Date: 2026-12-11
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
+Environment: inherited, no overrides
+Argv: /usr/bin/python3 examples/make-card.py --service-id text-fingerprint-reader-example --api-name text-fingerprint-your-unique-suffix-api --docs-url https://docs.fingerprint-docs.dev/docs --spec-url https://docs.fingerprint-docs.dev/openapi.json --operator-docs-url https://docs.fingerprint-docs.dev/operators --force --output build/bad-card.json
+Exit status: 2
+Raw stdout:
+(empty)
+Raw stderr:
+usage: make-card.py [-h] --service-id SERVICE_ID --api-name API_NAME
+                    --docs-url DOCS_URL --spec-url SPEC_URL
+                    --operator-docs-url OPERATOR_DOCS_URL [--output OUTPUT]
+                    [--force] [--allow-large-card] [--updated UPDATED]
+make-card.py: error: API name still contains the your-unique-suffix placeholder; choose your own unique API name
 

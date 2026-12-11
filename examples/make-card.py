@@ -20,13 +20,17 @@ Example, with your own published URLs in place of the ones shown:
       --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators \
       --output build/card.json
 
-Reserved hosts are refused: the localhost, local, invalid, example,
-test, onion, and internal top level domains, and example.com,
-example.org, and example.net with any subdomain. A card at or above
-4 KiB is refused unless --allow-large-card is given, because the
-Service Audit fails cards of 4 KiB or more. An existing output file is
-refused unless --force is given. Writes are atomic and never follow a
-symlink at the output path.
+Reserved and placeholder hosts are refused: the localhost, local,
+invalid, example, test, onion, and internal top level domains, and
+example.com, example.org, example.net, and your-domain.com with any
+subdomain. Placeholder service IDs and API names containing
+your-unique-suffix are refused too. A card at or above 4 KiB is refused
+unless --allow-large-card is given, because the Service Audit fails
+cards of 4 KiB or more. An existing output file is refused unless
+--force is given. Writes are atomic and never follow a symlink at the
+output path. A symlinked parent directory is followed deliberately, so
+only write through a parent directory you trust. The --updated date is
+checked against the current UTC date, not the local timezone date.
 
 Then validate it:
     pocketd tx service validate-card build/card.json
@@ -53,7 +57,12 @@ FORBIDDEN_URL_CHARS = set('"<>\\{}|^`')
 RESERVED_TLDS = frozenset(
     {"localhost", "local", "invalid", "example", "test", "onion", "internal"}
 )
-RESERVED_HOSTS = ("example.com", "example.org", "example.net")
+RESERVED_HOSTS = (
+    "example.com",
+    "example.org",
+    "example.net",
+    "your-domain.com",
+)
 
 
 def validate_url(parser, label, url):
@@ -77,7 +86,7 @@ def validate_url(parser, label, url):
     if parts.scheme != "https":
         refuse("must be an https URL")
     if not parts.netloc:
-        refuse("must name a host, for example https://docs.your-domain.com/docs")
+        refuse("must name a public host you control")
     if "@" in parts.netloc:
         refuse("must not contain a username or password")
     try:
@@ -90,14 +99,14 @@ def validate_url(parser, label, url):
     if username or password:
         refuse("must not contain a username or password")
     if not hostname:
-        refuse("must name a host, for example https://docs.your-domain.com/docs")
+        refuse("must name a public host you control")
     if len(hostname) > 253:
         refuse("has a hostname longer than 253 characters")
     labels = hostname.split(".")
     if len(labels) < 2:
         refuse(
             "must use a public hostname with a dot and a top level "
-            "domain, for example docs.your-domain.com; localhost is refused"
+            "domain; localhost and placeholder hosts are refused"
         )
     for label_part in labels:
         if not 1 <= len(label_part) <= 63 or not LABEL_PATTERN.fullmatch(
@@ -122,7 +131,12 @@ def validate_url(parser, label, url):
     return url
 
 
-def validate_updated(parser, value):
+def utc_today():
+    """Current calendar date in UTC, independent of local timezone."""
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def validate_updated(parser, value, today=None):
     if not DATE_PATTERN.fullmatch(value):
         parser.error("--updated must be a date in YYYY-MM-DD form")
     try:
@@ -131,8 +145,10 @@ def validate_updated(parser, value):
         parser.error(f"--updated is not a real calendar date: {value!r}")
     if parsed.isoformat() != value:
         parser.error("--updated must be a date in YYYY-MM-DD form")
-    if parsed > datetime.date.today():
-        parser.error(f"--updated must not be in the future: {value!r}")
+    if parsed > (today or utc_today()):
+        parser.error(
+            f"--updated must not be after the current UTC date: {value!r}"
+        )
     return value
 
 
@@ -156,8 +172,8 @@ def main():
     )
     parser.add_argument(
         "--updated",
-        default=datetime.date.today().isoformat(),
-        help="card revision date, YYYY-MM-DD (default: today)",
+        default=utc_today().isoformat(),
+        help="card revision date, YYYY-MM-DD (default: current UTC date)",
     )
     args = parser.parse_args()
 
@@ -169,6 +185,16 @@ def main():
         )
     if not API_PATTERN.fullmatch(args.api_name):
         parser.error("API name must be lowercase kebab-case")
+    if "your-unique-suffix" in args.service_id:
+        parser.error(
+            "service ID still contains the your-unique-suffix "
+            "placeholder; choose your own unique ID"
+        )
+    if "your-unique-suffix" in args.api_name:
+        parser.error(
+            "API name still contains the your-unique-suffix "
+            "placeholder; choose your own unique API name"
+        )
     docs_url = validate_url(parser, "docs-url", args.docs_url)
     spec_url = validate_url(parser, "spec-url", args.spec_url)
     operator_docs_url = validate_url(
@@ -277,6 +303,9 @@ def main():
             file=sys.stderr,
         )
         return 1
+    # A symlinked parent directory is followed deliberately. The
+    # atomic replace below protects the output path itself, not the
+    # directory the caller chose to write through.
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:

@@ -1,17 +1,23 @@
-# Evidence 12: pricing arithmetic and settlement distribution from live parameters
+# Evidence 12: pricing arithmetic, mint ratio, and settlement distribution from live parameters
 
-Formula from the registration guide: cost per relay in upokt equals compute_units_per_relay times compute_units_to_tokens_multiplier divided by compute_unit_cost_granularity. Multipliers are the live values queried in evidence 03 and 08: Beta 40000, Mainnet 200000, granularity 1000000 on both. At 500 compute units a relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times more in token terms, because the multiplier differs. Settlement splits each settled claim under mint_equals_burn_claim_distribution in the tokenomics parameters queried below. Query both again before pricing, because governance can change them.
+Formula from the registration guide: cost per relay in upokt equals compute_units_per_relay times compute_units_to_tokens_multiplier divided by compute_unit_cost_granularity. Multipliers are the live values queried in evidence 03 and 08: Beta 40000, Mainnet 200000, granularity 1000000 on both. At 500 compute units a relay costs 20 upokt on Beta and 100 upokt on Mainnet, five times more in token terms, because the multiplier differs. Settlement mints mint_ratio times the burn, then splits the minted amount under mint_equals_burn_claim_distribution in the tokenomics parameters queried below. Query both again before pricing, because governance can change them.
 
-## Cost per relay by compute units
+## Cost per relay and settlement arithmetic
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 -c 'for network, multiplier in [('"'"'beta'"'"',40000),('"'"'main'"'"',200000)]:
+Argv: /usr/bin/python3 -c 'from decimal import Decimal
+for network, multiplier in [('beta',40000),('main',200000)]:
     for units in [500,1000,5000,50000]:
         upokt = units * multiplier // 1000000
-        print(network, units, '"'"'compute units ->'"'"', upokt, '"'"'upokt ='"'"', upokt/1000000, '"'"'POKT per relay'"'"')
-'
+        print(network, units, 'compute units ->', upokt, 'upokt =', upokt/1000000, 'POKT per relay')
+burn = Decimal('100')
+mint_ratio = Decimal('0.975')
+minted = burn * mint_ratio
+print('burn', burn, 'upokt; mint_ratio', mint_ratio, '; minted', minted, 'upokt')
+for name, pct in [('supplier','0.79'),('proposer','0.14'),('dao','0.045'),('source_owner','0.025'),('application','0')]:
+    print(name, pct, 'of minted =', minted * Decimal(pct), 'upokt')'
 Exit status: 0
 Raw stdout:
 beta 500 compute units -> 20 upokt = 2e-05 POKT per relay
@@ -22,10 +28,18 @@ main 500 compute units -> 100 upokt = 0.0001 POKT per relay
 main 1000 compute units -> 200 upokt = 0.0002 POKT per relay
 main 5000 compute units -> 1000 upokt = 0.001 POKT per relay
 main 50000 compute units -> 10000 upokt = 0.01 POKT per relay
+burn 100 upokt; mint_ratio 0.975 ; minted 97.500 upokt
+supplier 0.79 of minted = 77.02500 upokt
+proposer 0.14 of minted = 13.65000 upokt
+dao 0.045 of minted = 4.387500 upokt
+source_owner 0.025 of minted = 2.437500 upokt
+application 0 of minted = 0.000 upokt
 Raw stderr:
 (empty)
 
-## Beta tokenomics parameters, settlement distribution
+Note: Distribution percentages are supplier 79 percent, proposer 14 percent, DAO 4.5 percent, service owner (source owner) 2.5 percent, application 0. From a 100 upokt burn at mint_ratio 0.975: minted 97.5 upokt, supplier about 77.025 upokt, proposer 13.65 upokt, DAO about 4.3875 upokt, service owner about 2.4375 upokt.
+
+## Beta tokenomics parameters, mint ratio and settlement distribution
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
@@ -36,9 +50,10 @@ Raw stdout:
 {"params":{"dao_reward_address":"pokt10d07y265gmmuvt4z0w9aw880jnsr700j8yv32t","mint_allocation_percentages":{"dao":0.1,"proposer":0,"supplier":0.8,"source_owner":0.1,"application":0},"global_inflation_per_claim":0.000001,"mint_equals_burn_claim_distribution":{"dao":0.045,"proposer":0.14,"supplier":0.79,"source_owner":0.025,"application":0},"mint_ratio":0.975,"overservicing_bonus_multiplier":"3"}}
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
 
-## Mainnet tokenomics parameters, settlement distribution, read only
+Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints. Live values verified for this capture: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
+
+## Mainnet tokenomics parameters, mint ratio and settlement distribution, read only
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
@@ -49,5 +64,6 @@ Raw stdout:
 {"params":{"dao_reward_address":"pokt1dr5jtqaaz4wk8wevl33e7vkxsjlphljnjhyq2l","mint_allocation_percentages":{"dao":0.1,"proposer":0,"supplier":0.8,"source_owner":0.1,"application":0},"global_inflation_per_claim":0.000001,"mint_equals_burn_claim_distribution":{"dao":0.045,"proposer":0.14,"supplier":0.79,"source_owner":0.025,"application":0},"mint_ratio":0.975,"overservicing_bonus_multiplier":"2"}}
 Raw stderr:
 (empty)
-Note: Read-only query.
+
+Note: Read-only query. Live values verified for this capture: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
 

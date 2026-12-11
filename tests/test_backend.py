@@ -668,6 +668,47 @@ class BackendTest(unittest.TestCase):
         error_properties = spec["components"]["schemas"]["Error"]["properties"]
         self.assertIn("max_bytes", error_properties)
         self.assertIn("path", error_properties)
+        fingerprint_post = paths["/v1/fingerprint"]["post"]
+        self.assertIn(
+            "requestBody",
+            fingerprint_post,
+            "POST /v1/fingerprint must declare its request body",
+        )
+        request_body = fingerprint_post["requestBody"]
+        self.assertIs(request_body.get("required"), True)
+        request_schema = request_body["content"]["application/json"][
+            "schema"
+        ]
+        self.assertEqual(
+            request_schema,
+            {"$ref": "#/components/schemas/FingerprintRequest"},
+        )
+        bad_request = fingerprint_responses["400"]["description"]
+        self.assertNotIn("route that takes none", bad_request)
+        self.assertIn("missing a text string", bad_request)
+        schemas = spec["components"]["schemas"]
+        for response_schema in (
+            "Error",
+            "Fingerprint",
+            "Health",
+            "HealthError",
+            "Root",
+            "Version",
+        ):
+            self.assertIs(
+                schemas[response_schema].get("additionalProperties"),
+                False,
+                response_schema,
+            )
+        # The backend ignores extra request properties, so the request
+        # schema must not claim additionalProperties false.
+        self.assertIsNot(
+            schemas["FingerprintRequest"].get("additionalProperties"),
+            False,
+        )
+        self.assertEqual(
+            schemas["FingerprintRequest"]["required"], ["text"]
+        )
 
     def test_reject_drain_is_capped_with_continuous_sender(self):
         server = backend.FingerprintHTTPServer(

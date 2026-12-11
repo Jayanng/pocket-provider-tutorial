@@ -84,34 +84,52 @@ def fetch_page(args, offset):
             f"pocketd returned {len(services)} services for a page limit "
             f"of {args.page_limit}"
         )
-    total = None
+    # --page-count-total was requested, so pagination metadata and a
+    # valid total are required on every page. Their absence means the
+    # registry cannot be proved complete, so fail closed.
+    if "pagination" not in document:
+        raise CheckError(
+            "pocketd all-services output has no pagination object, "
+            "although --page-count-total was requested"
+        )
+    pagination = document["pagination"]
+    if not isinstance(pagination, dict):
+        raise CheckError("pocketd pagination is not a JSON object")
+    if "total" not in pagination:
+        raise CheckError(
+            "pocketd pagination has no total, although "
+            "--page-count-total was requested"
+        )
+    raw_total = pagination["total"]
+    if isinstance(raw_total, bool):
+        raise CheckError(f"pagination total is not numeric: {raw_total!r}")
+    if isinstance(raw_total, int):
+        total = raw_total
+    elif isinstance(raw_total, str) and re.fullmatch(
+        r"0|[1-9][0-9]*", raw_total
+    ):
+        if len(raw_total) > 18:
+            raise CheckError("pagination total has too many digits")
+        total = int(raw_total)
+    else:
+        raise CheckError(f"pagination total is not numeric: {raw_total!r}")
+    if total < 0:
+        raise CheckError(f"pagination total is negative: {total}")
     next_key = None
     next_key_present = False
-    if "pagination" in document:
-        pagination = document["pagination"]
-        if not isinstance(pagination, dict):
-            raise CheckError("pocketd pagination is not a JSON object")
-        if "total" in pagination:
-            raw_total = pagination["total"]
-            if isinstance(raw_total, bool):
-                raise CheckError(f"pagination total is not numeric: {raw_total!r}")
-            if isinstance(raw_total, int):
-                total = raw_total
-            elif isinstance(raw_total, str) and re.fullmatch(
-                r"0|[1-9][0-9]*", raw_total
-            ):
-                if len(raw_total) > 18:
-                    raise CheckError("pagination total has too many digits")
-                total = int(raw_total)
-            else:
-                raise CheckError(f"pagination total is not numeric: {raw_total!r}")
-            if total < 0:
-                raise CheckError(f"pagination total is negative: {total}")
-        if "next_key" in pagination:
-            next_key_present = True
-            next_key = pagination["next_key"]
-            if next_key is not None and not isinstance(next_key, str):
-                raise CheckError("pagination next_key is not a string")
+    if "next_key" in pagination:
+        next_key_present = True
+        next_key = pagination["next_key"]
+        if next_key is not None and not isinstance(next_key, str):
+            raise CheckError("pagination next_key is not a string")
+        if isinstance(next_key, str) and any(
+            char.isspace() or ord(char) < 32 or ord(char) == 127
+            for char in next_key
+        ):
+            raise CheckError(
+                "pagination next_key contains whitespace or control "
+                "characters"
+            )
     return services, total, next_key, next_key_present
 
 
@@ -129,14 +147,13 @@ def collect_services(args):
                 f"registry paging did not finish within {MAX_PAGES} pages"
             )
         page, total, next_key, next_key_present = fetch_page(args, offset)
-        if total is not None:
-            if expected_total is None:
-                expected_total = total
-            elif total != expected_total:
-                raise CheckError(
-                    f"pagination total changed from {expected_total} to "
-                    f"{total} while paging"
-                )
+        if expected_total is None:
+            expected_total = total
+        elif total != expected_total:
+            raise CheckError(
+                f"pagination total changed from {expected_total} to "
+                f"{total} while paging"
+            )
         page_ids = []
         for service in page:
             if not isinstance(service, dict):
@@ -161,12 +178,12 @@ def collect_services(args):
             seen_ids.add(service_id)
         services.extend(page)
         collected = len(services)
-        if expected_total is not None and collected > expected_total:
+        if collected > expected_total:
             raise CheckError(
                 f"collected {collected} services but pagination total "
                 f"is {expected_total}"
             )
-        if expected_total is not None and collected == expected_total:
+        if collected == expected_total:
             if next_key:
                 raise CheckError(
                     "pagination next_key is set although the total was "
@@ -174,7 +191,7 @@ def collect_services(args):
                 )
             break
         if len(page) < args.page_limit:
-            if expected_total is not None and collected < expected_total:
+            if collected < expected_total:
                 raise CheckError(
                     f"registry paging ended after {collected} services "
                     f"but pagination total is {expected_total}; refusing "
@@ -190,7 +207,7 @@ def collect_services(args):
         if not page:
             raise CheckError("registry paging returned an empty full page")
         offset += args.page_limit
-    if expected_total is not None and len(services) != expected_total:
+    if len(services) != expected_total:
         raise CheckError(
             f"collected {len(services)} services but pagination total "
             f"is {expected_total}"

@@ -2,6 +2,7 @@
     "components": {
         "schemas": {
             "Error": {
+                "additionalProperties": false,
                 "properties": {
                     "error": {
                         "type": "string"
@@ -20,6 +21,7 @@
                 "type": "object"
             },
             "Fingerprint": {
+                "additionalProperties": false,
                 "properties": {
                     "bytes": {
                         "minimum": 0,
@@ -63,6 +65,7 @@
                 "type": "object"
             },
             "Health": {
+                "additionalProperties": false,
                 "properties": {
                     "self_test": {
                         "enum": [
@@ -92,6 +95,7 @@
                 "type": "object"
             },
             "HealthError": {
+                "additionalProperties": false,
                 "properties": {
                     "self_test": {
                         "enum": [
@@ -121,6 +125,7 @@
                 "type": "object"
             },
             "Root": {
+                "additionalProperties": false,
                 "properties": {
                     "endpoints": {
                         "items": {
@@ -143,6 +148,7 @@
                 "type": "object"
             },
             "Version": {
+                "additionalProperties": false,
                 "properties": {
                     "service": {
                         "type": "string"
@@ -417,6 +423,17 @@
         },
         "/v1/fingerprint": {
             "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FingerprintRequest"
+                            }
+                        }
+                    },
+                    "description": "JSON object with a text string. Extra properties are ignored by the backend.",
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
@@ -456,7 +473,7 @@
                                 }
                             }
                         },
-                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, or a request body on a route that takes none. Also a body that is not valid UTF-8 JSON, not a JSON object, or has no text string. The connection is closed.",
+                        "description": "Malformed request, duplicate Content-Length or Content-Type header, unsupported Transfer-Encoding, a body that is not valid UTF-8 JSON, not a JSON object, missing a text string, or carrying text that is not encodable as UTF-8. The connection is closed.",
                         "headers": {
                             "Cache-Control": {
                                 "description": "Always no-store",

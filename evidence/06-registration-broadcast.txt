@@ -5,7 +5,8 @@ The broadcast cannot be re-run without registering again, which must not happen.
 ## Historical broadcast, summary of the build record
 
 Date: 2026-12-11
-Status: historical, not re-run. This is a summary, not raw broadcast output.
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05 (repo root, so examples/card.json resolves as written)
+Environment: inherited sandbox environment; keyring home ~/.pocket-provider-beta and sandbox RPC forwarder node flag as in argv. Exact inherited environment was not captured.
 Argv as broadcast in the sandbox: pocketd tx service add-service text-fingerprint-v1 'Text Fingerprint' 500 --card-file examples/card.json --from provider --keyring-backend test --home ~/.pocket-provider-beta --network=beta --node http://127.0.0.1:26657 --gas=auto --fees=1upokt --yes -o json
 Exit status: 0
 Summary of result: txhash 0E1B85D5B6812F01857176791C4016E33AE7F7CB7648119A1C9B5AC0743B5C0F, committed code 0 at Beta height 896439, gas wanted 154294, gas used 152487. The committed result is re-queried live in evidence 07.

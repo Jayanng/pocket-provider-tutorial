@@ -13,7 +13,7 @@ FAILURES=0
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 export FAKE_LOG="$WORK_DIR/pocketd-args.log"
-export FAKE_OWNER="pokt1signeraddress0000000000000000000000000"
+export FAKE_OWNER="pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp"
 export FAKE_EXISTING_OWNER=""
 
 cat > "$WORK_DIR/pocketd" <<'FAKEEOF'
@@ -79,6 +79,46 @@ case "$*" in
         echo "rpc error: code = Unavailable desc = connection refused" >&2
         exit 1
         ;;
+      notfound-plus-unavailable)
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        echo "rpc error: code = Unavailable desc = connection refused" >&2
+        exit 1
+        ;;
+      notfound-plus-warning)
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        echo "warning: cache is stale" >&2
+        exit 1
+        ;;
+      warning-plus-notfound)
+        echo "warning: cache is stale" >&2
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        exit 1
+        ;;
+      notfound-duplicate)
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        exit 1
+        ;;
+      notfound-trailing-space)
+        printf 'rpc error: code = NotFound desc = service ID not found: "%s" \n' "$SHOW_ID" >&2
+        exit 1
+        ;;
+      notfound-trailing-text)
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\" retry later" >&2
+        exit 1
+        ;;
+      notfound-error-prefix)
+        echo "Error: rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        exit 1
+        ;;
+      notfound-wrong-status)
+        echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
+        exit 2
+        ;;
+      notfound-no-final-newline)
+        printf 'rpc error: code = NotFound desc = service ID not found: "%s"' "$SHOW_ID" >&2
+        exit 1
+        ;;
       *)
         if [ -n "$FAKE_EXISTING_OWNER" ]; then
           printf '{"service":{"id":"%s","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
@@ -109,16 +149,16 @@ case "$*" in
   *"query bank balances"*)
     case "${FAKE_BALANCE_MODE:-}" in
       malformed)
-        echo '{"balances":{}}'
+        echo '{"balances":{},"pagination":{"total":"0"}}'
         ;;
       garbage)
         echo "not json at all"
         ;;
       bad-amount)
-        echo '{"balances":[{"denom":"upokt","amount":"lots"}]}'
+        echo '{"balances":[{"denom":"upokt","amount":"lots"}],"pagination":{"total":"1"}}'
         ;;
       duplicate-upokt)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"upokt","amount":"5"}]}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"upokt","amount":"5"}],"pagination":{"total":"2"}}'
         ;;
       paginated)
         case "$*" in
@@ -126,15 +166,46 @@ case "$*" in
             echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}'
             ;;
           *)
-            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page2","total":"2"}}'
+            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}'
             ;;
         esac
         ;;
       malformed-next-key)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":42}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":42,"total":"1"}}'
+        ;;
+      whitespace-next-key)
+        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page 2","total":"2"}}'
+        ;;
+      invalid-base64-next-key)
+        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page2","total":"2"}}'
+        ;;
+      missing-pagination)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}]}'
+        ;;
+      missing-total)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":""}}'
+        ;;
+      total-mismatch)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}'
+        ;;
+      total-exceeded)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"umact","amount":"7"}],"pagination":{"next_key":"","total":"1"}}'
+        ;;
+      total-changes)
+        case "$*" in
+          *"--page-key="*)
+            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"3"}}'
+            ;;
+          *)
+            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}'
+            ;;
+        esac
+        ;;
+      next-key-after-total)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"cGFnZTI=","total":"1"}}'
         ;;
       *)
-        printf '{"balances":[{"denom":"upokt","amount":"%s"}]}\n' \
+        printf '{"balances":[{"denom":"upokt","amount":"%s"}],"pagination":{"total":"1"}}\n' \
           "${FAKE_BALANCE_UPOKT:-2000000000}"
         ;;
     esac
@@ -150,12 +221,24 @@ case "$*" in
       no-txhash)
         echo '{"height":"0","code":0}'
         ;;
+      lowercase-txhash)
+        echo '{"height":"0","txhash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","code":0}'
+        ;;
+      short-txhash)
+        echo '{"height":"0","txhash":"ABC123","code":0}'
+        ;;
+      nonhex-txhash)
+        echo '{"height":"0","txhash":"GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","code":0}'
+        ;;
+      numeric-txhash)
+        echo '{"height":"0","txhash":42,"code":0}'
+        ;;
       fail)
         echo "rpc error: code = Unavailable desc = connection refused" >&2
         exit 1
         ;;
       *)
-        echo '{"height":"0","txhash":"FAKETXHASH","code":0}'
+        echo '{"height":"0","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}'
         ;;
     esac
     ;;
@@ -169,10 +252,62 @@ case "$*" in
       if [ "$COUNT" -lt 3 ]; then
         echo '{"height":'
       else
-        echo '{"height":"123","txhash":"FAKETXHASH","code":0}'
+        echo '{"height":"123","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}'
       fi
     else
-      echo '{"height":"123","txhash":"FAKETXHASH","code":0}'
+      FAKE_TX_MODE="${FAKE_TX_MODE:-ok}" python3 -c '
+import json
+import os
+
+mode = os.environ["FAKE_TX_MODE"]
+txhash = "A" * 64
+doc = {"height": "123", "txhash": txhash, "code": 0}
+if mode == "ok":
+    pass
+elif mode == "string-code-int-height":
+    doc = {"height": 123, "txhash": txhash, "code": "0"}
+elif mode == "missing-code":
+    doc.pop("code")
+elif mode == "null-code":
+    doc["code"] = None
+elif mode == "bool-code":
+    doc["code"] = False
+elif mode == "fractional-code":
+    doc["code"] = 0.0
+elif mode == "fractional-string-code":
+    doc["code"] = "0.0"
+elif mode == "negative-code":
+    doc["code"] = -1
+elif mode == "nonnumeric-code":
+    doc["code"] = "zero"
+elif mode == "missing-height":
+    doc.pop("height")
+elif mode == "null-height":
+    doc["height"] = None
+elif mode == "bool-height":
+    doc["height"] = True
+elif mode == "fractional-height":
+    doc["height"] = 123.0
+elif mode == "fractional-string-height":
+    doc["height"] = "123.0"
+elif mode == "negative-height":
+    doc["height"] = -123
+elif mode == "zero-height":
+    doc["height"] = "0"
+elif mode == "nonnumeric-height":
+    doc["height"] = "soon"
+elif mode == "malformed-txhash":
+    doc["txhash"] = "ABC123"
+elif mode == "lowercase-txhash":
+    doc["txhash"] = "a" * 64
+elif mode == "mismatched-txhash":
+    doc["txhash"] = "B" * 64
+elif mode == "missing-txhash":
+    doc.pop("txhash")
+else:
+    raise SystemExit(f"unknown FAKE_TX_MODE {mode}")
+print(json.dumps(doc))
+'
     fi
     ;;
   *)
@@ -224,6 +359,19 @@ def card(apis):
 
 if mode == "top-malformed":
     print(json.dumps({"service": {}}))
+    sys.exit(0)
+if mode == "missing-pagination":
+    print(json.dumps({"service": []}))
+    sys.exit(0)
+if mode == "missing-total":
+    print(
+        json.dumps(
+            {
+                "service": [],
+                "pagination": {"next_key": ""},
+            }
+        )
+    )
     sys.exit(0)
 if mode == "bad-total":
     print(
@@ -293,9 +441,9 @@ chmod +x "$WORK_DIR/pocketd-pages"
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
-  --docs-url https://docs.your-domain.com/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --output "$WORK_DIR/card.json" >/dev/null
 
 check() {
@@ -415,7 +563,7 @@ else
 fi
 
 # 7. Taken ID without ALLOW_UPDATE: refuse.
-FAKE_EXISTING_OWNER="pokt1someoneelse000000000000000000000000000"
+FAKE_EXISTING_OWNER="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc"
 export FAKE_EXISTING_OWNER
 NETWORK_ARG=beta run_register env >"$WORK_DIR/exit.txt"
 check "taken ID refused" 1 "$(cat "$WORK_DIR/exit.txt")"
@@ -450,12 +598,19 @@ for SHOW_MODE in unavailable timeout malformed missing-owner missing-id \
     "service ID text-fingerprint-test-reader is free on"
 done
 
-# 11. An explicit NotFound on stdout also counts as free, and a new Beta
-#     service with enough balance registers.
+# 11. The sole exact NotFound line on stderr counts as free, with or
+#     without a final newline. The same line on stdout never does.
 NETWORK_ARG=beta run_register env FAKE_SHOW_MODE=notfound-stdout \
   >"$WORK_DIR/exit.txt"
-check "explicit NotFound on stdout registers" 0 "$(cat "$WORK_DIR/exit.txt")"
-check_output_contains "explicit NotFound announces a free ID" "is free on beta"
+check "NotFound on stdout refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "NotFound on stdout broadcast nothing"
+check_output_not_contains "NotFound on stdout does not announce free" \
+  "service ID text-fingerprint-test-reader is free on"
+NETWORK_ARG=beta run_register env FAKE_SHOW_MODE=notfound-no-final-newline \
+  >"$WORK_DIR/exit.txt"
+check "sole NotFound without final newline registers" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+check_output_contains "sole NotFound announces a free ID" "is free on beta"
 
 # 12. Fee gate. A new service that will broadcast needs the fee plus the
 #     1 POKT buffer. An owner update and a dry run need only the buffer.
@@ -505,6 +660,12 @@ for BALANCE_MODE in malformed garbage bad-amount; do
 done
 
 # 14. Input validation refuses before any pocketd call.
+NETWORK_ARG=beta run_register env COMPUTE_UNITS= >"$WORK_DIR/exit.txt"
+check "set-but-empty COMPUTE_UNITS refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_pocketd_call "set-but-empty COMPUTE_UNITS refused before pocketd"
+check_output_contains "set-but-empty COMPUTE_UNITS named" \
+  "COMPUTE_UNITS is set but empty"
+
 NETWORK_ARG=beta run_register env \
   COMPUTE_UNITS=99999999999999999999999 >"$WORK_DIR/exit.txt"
 check "huge COMPUTE_UNITS refused" 1 "$(cat "$WORK_DIR/exit.txt")"
@@ -581,16 +742,16 @@ python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
   --docs-url http://example.org/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card refuses http docs URL" 2 $?
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name "Bad_API" \
-  --docs-url https://docs.your-domain.com/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card refuses bad API name" 2 $?
 
@@ -608,15 +769,15 @@ make_card_exit() {
     >"$WORK_DIR/out.txt" 2>&1
   echo $?
 }
-GOOD_SPEC="https://docs.your-domain.com/openapi.json"
-GOOD_OPERATOR="https://docs.your-domain.com/operators"
+GOOD_SPEC="https://docs.fingerprint-docs.dev/openapi.json"
+GOOD_OPERATOR="https://docs.fingerprint-docs.dev/operators"
 check "make-card refuses bare https://" 2 \
   "$(make_card_exit "https://" "$GOOD_SPEC" "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a space in the URL" 2 \
   "$(make_card_exit "https://exa mple.org/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a quote injection URL" 2 \
-  "$(make_card_exit 'https://docs.your-domain.com/"><script>' "$GOOD_SPEC" \
+  "$(make_card_exit 'https://docs.fingerprint-docs.dev/"><script>' "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses localhost" 2 \
   "$(make_card_exit "https://localhost/docs" "$GOOD_SPEC" \
@@ -625,33 +786,36 @@ check "make-card refuses URL credentials" 2 \
   "$(make_card_exit "https://user:pass@example.org/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses an out of range port" 2 \
-  "$(make_card_exit "https://docs.your-domain.com:99999/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.fingerprint-docs.dev:99999/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses a backslash URL" 2 \
-  "$(make_card_exit 'https://docs.your-domain.com\docs' "$GOOD_SPEC" \
+  "$(make_card_exit 'https://docs.fingerprint-docs.dev\docs' "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-12-11")"
 check "make-card refuses an impossible date" 2 \
-  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-13-40")"
 check "make-card refuses a non-date updated value" 2 \
-  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "not-a-date")"
 check "make-card refuses a short date format" 2 \
-  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2026-2-3")"
 
-# 19. The README example card: exact fields, no placeholder, and a size
-#     under the 4 KiB audit limit. The updated date is always 10
+# 19. A generated reader card with a non-placeholder ID, API name,
+#     and stand-in public domain: exact fields, no placeholder, and a
+#     size under the 4 KiB audit limit. The updated date is always 10
 #     characters, so the size is the same with or without --updated.
+#     The stand-in domain proves generation only; it is not a claim
+#     that pages are published there.
 python3 examples/make-card.py \
-  --service-id text-fingerprint-your-unique-suffix \
-  --api-name text-fingerprint-your-unique-suffix-api \
-  --docs-url https://docs.your-domain.com/text-fingerprint/docs \
-  --spec-url https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/text-fingerprint/operators \
+  --service-id text-fingerprint-reader-example \
+  --api-name text-fingerprint-reader-example-api \
+  --docs-url https://docs.fingerprint-docs.dev/text-fingerprint/docs \
+  --spec-url https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/text-fingerprint/operators \
   --updated 2026-12-11 \
   --output "$WORK_DIR/readme-card.json" >"$WORK_DIR/out.txt" 2>&1
-check "make-card README example succeeds" 0 $?
+check "make-card generated example succeeds" 0 $?
 python3 - "$WORK_DIR/readme-card.json" <<'PYEOF'
 import json
 import re
@@ -662,14 +826,14 @@ path = Path(sys.argv[1])
 raw = path.read_bytes()
 card = json.loads(raw.decode("utf-8"))
 assert 0 < len(raw) < 4096, f"card is {len(raw)} bytes"
-assert card["apis"] == ["text-fingerprint-your-unique-suffix-api"]
-assert card["docs"] == "https://docs.your-domain.com/text-fingerprint/docs"
-assert card["specs"][0]["api"] == "text-fingerprint-your-unique-suffix-api"
+assert card["apis"] == ["text-fingerprint-reader-example-api"]
+assert card["docs"] == "https://docs.fingerprint-docs.dev/text-fingerprint/docs"
+assert card["specs"][0]["api"] == "text-fingerprint-reader-example-api"
 assert (
     card["specs"][0]["url"]
-    == "https://docs.your-domain.com/text-fingerprint/openapi/v1/openapi.json"
+    == "https://docs.fingerprint-docs.dev/text-fingerprint/openapi/v1/openapi.json"
 )
-assert card["serving"]["docs"] == "https://docs.your-domain.com/text-fingerprint/operators"
+assert card["serving"]["docs"] == "https://docs.fingerprint-docs.dev/text-fingerprint/operators"
 assert card["updated"] == "2026-12-11"
 identity = [
     probe
@@ -677,12 +841,12 @@ identity = [
     if probe["request"]["path"] == "/v1/version"
 ]
 assert identity[0]["expect"]["matches"] == (
-    "^text-fingerprint-your-unique-suffix$"
+    "^text-fingerprint-reader-example$"
 )
 assert not re.search(rb"__[A-Za-z0-9_]+__", raw)
 assert raw.endswith(b"\n")
 PYEOF
-check "make-card README example fields exact and size under 4 KiB" 0 $?
+check "make-card generated example fields exact and size under 4 KiB" 0 $?
 
 # 20. check-api-name pages through the whole registry. With a page limit
 #     of 2 and 3 services, the claimant sits on the second page.
@@ -732,7 +896,7 @@ check_output_contains "check-api-name counts the metadata-free service" \
 # 21. check-api-name fails closed on malformed registry data.
 for API_MODE in malformed-card card-not-json apis-not-list \
   apis-not-strings missing-id short-total duplicate-page \
-  top-malformed bad-total; do
+  top-malformed bad-total missing-pagination missing-total; do
   FAKE_API_MODE="$API_MODE" \
   FAKE_CLAIM_API=text-fingerprint-test-reader-api \
   python3 examples/check-api-name.py text-fingerprint-test-reader-api \
@@ -746,7 +910,10 @@ done
 
 # 22. Exact NotFound shape: lookalikes abort without broadcast.
 for SHOW_MODE in unimplemented-phrase notfound-other-id notfound-account \
-  cache-warning-unavailable; do
+  cache-warning-unavailable notfound-plus-unavailable \
+  notfound-plus-warning warning-plus-notfound notfound-duplicate \
+  notfound-trailing-space notfound-trailing-text notfound-error-prefix \
+  notfound-wrong-status; do
   NETWORK_ARG=beta run_register env FAKE_SHOW_MODE="$SHOW_MODE" \
     >"$WORK_DIR/exit.txt"
   check "show-service $SHOW_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
@@ -826,6 +993,12 @@ if mode == "placeholder":
     card["description"] += " REPLACE_WITH_YOUR_TEXT"
 elif mode == "reserved-docs":
     card["docs"] = "https://example.org/docs"
+elif mode == "your-domain-docs":
+    card["docs"] = "https://docs.your-domain.com/docs"
+elif mode == "your-domain-spec":
+    card["specs"][0]["url"] = "https://your-domain.com/openapi.json"
+elif mode == "your-domain-operator":
+    card["serving"]["docs"] = "https://ops.your-domain.com/operators"
 elif mode == "localhost-spec":
     card["specs"][0]["url"] = "https://localhost/openapi.json"
 elif mode == "loopback-operator":
@@ -850,7 +1023,8 @@ Path(sys.argv[3]).write_text(json.dumps(card, indent=4) + "\n",
                             encoding="utf-8")
 PYEOF
 }
-for CARD_MODE in placeholder reserved-docs localhost-spec \
+for CARD_MODE in placeholder reserved-docs your-domain-docs \
+  your-domain-spec your-domain-operator localhost-spec \
   loopback-operator two-identity identity-method identity-path \
   specs-api future-updated bad-updated large; do
   make_bad_card "$CARD_MODE" "$WORK_DIR/bad-$CARD_MODE.json"
@@ -872,20 +1046,87 @@ for RESERVED_URL in \
   "https://foo.test/docs" "https://foo.onion/docs" \
   "https://foo.internal/docs" "https://example.com/docs" \
   "https://example.org/docs" "https://example.net/docs" \
-  "https://sub.example.org/docs"; do
+  "https://sub.example.org/docs" "https://your-domain.com/docs" \
+  "https://docs.your-domain.com/docs"; do
   check "make-card refuses $RESERVED_URL" 2 \
     "$(make_card_exit "$RESERVED_URL" "$GOOD_SPEC" \
       "$GOOD_OPERATOR" "2026-12-11")"
 done
 check "make-card refuses a future updated date" 2 \
-  "$(make_card_exit "https://docs.your-domain.com/docs" "$GOOD_SPEC" \
+  "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" "$GOOD_SPEC" \
     "$GOOD_OPERATOR" "2999-01-01")"
+python3 examples/make-card.py \
+  --service-id text-fingerprint-your-unique-suffix \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url "$GOOD_SPEC" \
+  --operator-docs-url "$GOOD_OPERATOR" \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+check "make-card refuses placeholder service ID" 2 $?
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name text-fingerprint-your-unique-suffix-api \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url "$GOOD_SPEC" \
+  --operator-docs-url "$GOOD_OPERATOR" \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+check "make-card refuses placeholder API name" 2 $?
+python3 - <<'PYEOF'
+import datetime
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location(
+    "make_card", Path("examples/make-card.py")
+)
+make_card = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(make_card)
+
+
+class Parser:
+    @staticmethod
+    def error(message):
+        raise ValueError(message)
+
+
+fixed_utc_today = datetime.date(2026, 12, 11)
+assert make_card.validate_updated(
+    Parser, "2026-12-11", today=fixed_utc_today
+) == "2026-12-11"
+try:
+    make_card.validate_updated(
+        Parser, "2026-12-12", today=fixed_utc_today
+    )
+except ValueError as exc:
+    assert "current UTC date" in str(exc), exc
+else:
+    raise AssertionError("future UTC date was accepted")
+print("ok: make-card future-date check is UTC explicit")
+PYEOF
+check "make-card UTC date check" 0 $?
+mkdir -p "$WORK_DIR/real-parent"
+ln -s "$WORK_DIR/real-parent" "$WORK_DIR/link-parent"
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
-  --docs-url https://docs.your-domain.com/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url "$GOOD_SPEC" \
+  --operator-docs-url "$GOOD_OPERATOR" \
+  --force --output "$WORK_DIR/link-parent/card.json" \
+  >"$WORK_DIR/out.txt" 2>&1
+check "make-card documented parent symlink write succeeds" 0 $?
+if [ -f "$WORK_DIR/real-parent/card.json" ]; then
+  echo "ok: make-card follows a parent directory symlink as documented"
+else
+  echo "FAIL: make-card parent symlink target has no card"
+  FAILURES=$((FAILURES + 1))
+fi
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --output "$WORK_DIR/card.json" >"$WORK_DIR/out.txt" 2>&1
 check "make-card refuses unexpected overwrite" 1 $?
 printf 'victim\n' > "$WORK_DIR/victim.txt"
@@ -893,9 +1134,9 @@ ln -sf "$WORK_DIR/victim.txt" "$WORK_DIR/link-card.json"
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
-  --docs-url https://docs.your-domain.com/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --force --output "$WORK_DIR/link-card.json" \
   >"$WORK_DIR/out.txt" 2>&1
 check "make-card force write over symlink succeeds" 0 $?
@@ -909,9 +1150,9 @@ fi
 python3 examples/make-card.py \
   --service-id text-fingerprint-test-reader \
   --api-name text-fingerprint-test-reader-api \
-  --docs-url https://docs.your-domain.com/docs \
-  --spec-url https://docs.your-domain.com/openapi.json \
-  --operator-docs-url https://docs.your-domain.com/operators \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url https://docs.fingerprint-docs.dev/openapi.json \
+  --operator-docs-url https://docs.fingerprint-docs.dev/operators \
   --force --output "$WORK_DIR/victim.txt/card.json" \
   >"$WORK_DIR/out.txt" 2>&1
 check "make-card invalid output path is a clean error" 1 $?
@@ -927,7 +1168,7 @@ NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=paginated \
   >"$WORK_DIR/exit.txt"
 check "paginated balance followed to the upokt page" \
   0 "$(cat "$WORK_DIR/exit.txt")"
-if grep -q -- "--page-key=page2" "$FAKE_LOG"; then
+if grep -q -- "--page-key=cGFnZTI=" "$FAKE_LOG"; then
   echo "ok: balance pagination followed next_key"
 else
   echo "FAIL: balance pagination never followed next_key"
@@ -936,6 +1177,14 @@ fi
 NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=malformed-next-key \
   >"$WORK_DIR/exit.txt"
 check "malformed balance next_key refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+for BALANCE_MODE in whitespace-next-key invalid-base64-next-key \
+  missing-pagination missing-total total-mismatch total-exceeded \
+  total-changes next-key-after-total; do
+  NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE="$BALANCE_MODE" \
+    >"$WORK_DIR/exit.txt"
+  check "balance $BALANCE_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "balance $BALANCE_MODE broadcast nothing"
+done
 
 # 28. Update repricing guard and Mainnet update wording.
 FAKE_EXISTING_OWNER="$FAKE_OWNER"
@@ -957,13 +1206,20 @@ export FAKE_EXISTING_OWNER
 
 # 29. Broadcast and query recovery: malformed output never crashes or
 #     silently succeeds; malformed query-tx output is retryable.
-for BROADCAST_MODE in malformed no-txhash fail; do
+for BROADCAST_MODE in malformed no-txhash lowercase-txhash \
+  short-txhash nonhex-txhash numeric-txhash fail; do
   NETWORK_ARG=beta run_register env FAKE_BROADCAST_MODE="$BROADCAST_MODE" \
     >"$WORK_DIR/exit.txt"
   check "broadcast $BROADCAST_MODE exits nonzero" \
     1 "$(cat "$WORK_DIR/exit.txt")"
   check_output_contains "broadcast $BROADCAST_MODE warns against blind retry" \
     "Do not broadcast again blindly"
+  if grep -q "query tx" "$FAKE_LOG"; then
+    echo "FAIL: broadcast $BROADCAST_MODE still polled query tx"
+    FAILURES=$((FAILURES + 1))
+  else
+    echo "ok: broadcast $BROADCAST_MODE never polled a malformed txhash"
+  fi
 done
 rm -f "$FAKE_LOG.txcount"
 NETWORK_ARG=beta run_register env FAKE_TX_MODE=malformed-then-ok \
@@ -971,6 +1227,24 @@ NETWORK_ARG=beta run_register env FAKE_TX_MODE=malformed-then-ok \
 check "malformed query-tx output retried to commitment" \
   0 "$(cat "$WORK_DIR/exit.txt")"
 rm -f "$FAKE_LOG.txcount"
+NETWORK_ARG=beta run_register env FAKE_TX_MODE=string-code-int-height \
+  >"$WORK_DIR/exit.txt"
+check "strict integer string code and integer height commit" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+for TX_MODE in missing-code null-code bool-code fractional-code \
+  fractional-string-code negative-code nonnumeric-code missing-height \
+  null-height bool-height fractional-height fractional-string-height \
+  negative-height zero-height nonnumeric-height malformed-txhash \
+  lowercase-txhash mismatched-txhash missing-txhash; do
+  NETWORK_ARG=beta run_register env FAKE_TX_MODE="$TX_MODE" \
+    TX_POLL_ATTEMPTS=2 TX_POLL_INTERVAL_SECONDS=0 \
+    >"$WORK_DIR/exit.txt"
+  check "query tx $TX_MODE never commits" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_output_not_contains "query tx $TX_MODE prints no commitment" \
+    "committed: code 0"
+  check_output_contains "query tx $TX_MODE fails closed" \
+    "Malformed query output never counts as commitment"
+done
 
 # 30. Dry-run unsigned transaction never follows a planted symlink.
 mkdir -p build
@@ -1008,7 +1282,7 @@ case "$*" in
 esac
 FAKEEOF
 chmod +x "$WORK_DIR/pocketd-verify"
-PYTHONOPTIMIZE=1 FAKE_VERIFY_OWNER="pokt1someoneelse000000000000000000000000000" \
+PYTHONOPTIMIZE=1 FAKE_VERIFY_OWNER="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc" \
 POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
   >"$WORK_DIR/out.txt" 2>&1
 check "verify PYTHONOPTIMIZE mismatched owner fails" 1 $?
@@ -1037,6 +1311,135 @@ else
   echo "FAIL: check-api-name never passes --page-count-total"
   FAILURES=$((FAILURES + 1))
 fi
+
+# 33. Bech32 checksum validation for signer and existing owner.
+NETWORK_ARG=beta run_register env \
+  FAKE_OWNER="pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdq" \
+  >"$WORK_DIR/exit.txt"
+check "signer with bad bech32 checksum refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "bad signer checksum broadcast nothing"
+check_output_contains "bad signer checksum named" "correct checksum"
+FAKE_EXISTING_OWNER="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cd"
+export FAKE_EXISTING_OWNER
+NETWORK_ARG=beta run_register env ALLOW_UPDATE=1 \
+  CONFIRM_UPDATE="update text-fingerprint-test-reader" \
+  >"$WORK_DIR/exit.txt"
+check "existing owner with bad bech32 checksum refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "bad owner checksum broadcast nothing"
+FAKE_EXISTING_OWNER=""
+export FAKE_EXISTING_OWNER
+SERVICE_ID=text-fingerprint-test-reader \
+EXPECTED_OWNER="pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdq" \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify expected owner bad checksum fails" 1 $?
+check_output_contains "verify bad owner checksum named" "correct checksum"
+
+# 34. verify.sh service ID length and fixed backend version.
+LONG_SERVICE_ID="$(printf '%43s' '' | tr ' ' 'a')"
+SERVICE_ID="$LONG_SERVICE_ID" \
+EXPECTED_OWNER="pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp" \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify overlong SERVICE_ID fails" 1 $?
+check_output_contains "verify overlong SERVICE_ID named" \
+  "SERVICE_ID is longer than 42 characters"
+EXPECTED_VERSION=9.9.9 \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify ignores EXPECTED_VERSION override" 0 $?
+check_output_contains "verify fixed version still passes" \
+  "identity ok: text-fingerprint-v1 0.2.0"
+
+# 35. Deploy placeholder check: Caddyfile.example is searched, a
+#     your-domain hostname cannot pass, missing files fail, grep
+#     errors fail, and a fully substituted copy passes.
+DEPLOY_TEST_DIR="$WORK_DIR/deploy-check"
+mkdir -p "$DEPLOY_TEST_DIR"
+cp examples/deploy/* "$DEPLOY_TEST_DIR/"
+python3 - "$DEPLOY_TEST_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+replacements = {
+    "REPLACE_WITH_YOUR_SERVICE_ID": "text-fingerprint-reader-example",
+    "REPLACE_WITH_OWNER_ADDRESS": (
+        "pokt1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn7swwdp"
+    ),
+    "REPLACE_WITH_OPERATOR_ADDRESS": (
+        "pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc"
+    ),
+    "relay.example.org": "relay.your-domain.com",
+}
+for path in root.iterdir():
+    if path.name == "supplier-keys.example.yaml":
+        continue
+    text = path.read_text(encoding="utf-8")
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+    path.write_text(text, encoding="utf-8")
+PYEOF
+"$DEPLOY_TEST_DIR/check-placeholders.sh" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check refuses relay.your-domain.com in Caddyfile" 1 $?
+check_output_contains "deploy check names Caddyfile.example" \
+  "Caddyfile.example"
+check_output_not_contains "deploy check never passes your-domain" \
+  "no placeholders left"
+python3 - "$DEPLOY_TEST_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for path in root.iterdir():
+    if path.name == "supplier-keys.example.yaml":
+        continue
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace(
+            "relay.your-domain.com", "relay.fingerprint-docs.dev"
+        ),
+        encoding="utf-8",
+    )
+PYEOF
+"$DEPLOY_TEST_DIR/check-placeholders.sh" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check passes substituted files" 0 $?
+check_output_contains "deploy check prints no placeholders left" \
+  "no placeholders left"
+rm "$DEPLOY_TEST_DIR/Caddyfile.example"
+"$DEPLOY_TEST_DIR/check-placeholders.sh" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check missing Caddyfile.example fails" 2 $?
+check_output_contains "deploy check missing file named" \
+  "expected deployment file Caddyfile.example is missing"
+cp examples/deploy/Caddyfile.example "$DEPLOY_TEST_DIR/Caddyfile.example"
+python3 - "$DEPLOY_TEST_DIR/Caddyfile.example" <<'PYEOF'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+path.write_text(
+    path.read_text(encoding="utf-8").replace(
+        "relay.example.org", "relay.fingerprint-docs.dev"
+    ),
+    encoding="utf-8",
+)
+PYEOF
+mkdir -p "$WORK_DIR/fake-grep-bin"
+cat > "$WORK_DIR/fake-grep-bin/grep" <<'FAKEEOF'
+#!/usr/bin/env bash
+echo "fake grep: simulated read error" >&2
+exit 2
+FAKEEOF
+chmod +x "$WORK_DIR/fake-grep-bin/grep"
+PATH="$WORK_DIR/fake-grep-bin:$PATH" \
+  "$DEPLOY_TEST_DIR/check-placeholders.sh" >"$WORK_DIR/out.txt" 2>&1
+check "deploy check grep error fails closed" 2 $?
+check_output_contains "deploy grep error is named as a check failure" \
+  "placeholder check failed with grep exit 2"
+check_output_not_contains "deploy grep error never passes" \
+  "no placeholders left"
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES script test(s) failed"

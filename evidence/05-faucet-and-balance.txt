@@ -5,13 +5,21 @@ Historical key and faucet facts are labelled summaries of the build record. The 
 ## Author signer key and mnemonic, summary of the build record
 
 Date: 2026-12-11
-Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file.
+Working directory: not captured in the build record
+Environment: not captured in the build record; keyring home ~/.pocket-provider-beta
+Argv: not captured in the build record; key creation was not recorded as evidence argv and no mnemonic was captured
+Exit status: not captured in the build record
+Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file. Missing provenance fields are labelled rather than reconstructed.
 Summary: the author's Beta registration signer key name is provider, in the keyring at ~/.pocket-provider-beta, public address pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2. The mnemonic was discarded at key creation and never captured or written down. There is no mnemonic backup. Control of the author's Beta service depends entirely on retaining the existing keyring. Readers must write their own mnemonic down offline, as README Part 5 instructs.
 
 ## Faucet grant, historical summary
 
 Date: 2026-12-11
-Status: historical, not re-run. Summary of the build record.
+Working directory: not applicable, web faucet action
+Environment: not applicable, web faucet action at https://faucet.beta.pocket.network
+Argv: not applicable, no command was run for the grant; the CLI faucet command is intentionally unsupported
+Exit status: not applicable, no command exit status exists for the web grant; the grant transaction committed with code 0 as summarized below
+Status: historical, not re-run. Summary of the build record. Non-applicable provenance fields are labelled rather than invented.
 Summary: Beta web faucet at https://faucet.beta.pocket.network granted 100000 test POKT to pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2, committed code 0 at Beta height 896438, txhash 3BEBEC2DE115E6582582966964B0D2175263811A4CFC8050600BB13FBB5F0E28. The CLI faucet command is intentionally unsupported. The web faucet is the working route.
 
 ## Current signer balance on Beta

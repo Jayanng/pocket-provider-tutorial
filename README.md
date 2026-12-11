@@ -40,8 +40,10 @@ What was executed for this tutorial, and what was not:
 - Executed on Beta with free test POKT: backend tests, card generation and
   validation, faucet funding, registration, on-chain proof, raw card byte
   comparison, and a clean reproduction from a fresh copy. Evidence is in
-  `evidence/`, with the command, date, exit status, and raw output for each
-  check. Where an output block below is a summary rather than a copy, it
+  `evidence/`. Captured command blocks record the command, date, working
+  directory, environment, exit status, and raw output. Historical
+  summaries label the fields that were not captured instead of inventing
+  them. Where an output block below is a summary rather than a copy, it
   says so.
 - Mainnet numbers come from live read-only parameter queries on 2026-12-11,
   in evidence 08. Query them again before you transact, because governance
@@ -417,16 +419,20 @@ attract independent suppliers unless volume is high or you supply the
 service yourself. Too high attracts no applications, too low attracts no
 suppliers. If you raise the price, say why in the card.
 
-Settlement does not pay the whole relay cost to the supplier. The live
-tokenomics parameters on 2026-12-11, the same on Beta and Mainnet,
-evidence 12, split each settled claim under
-`mint_equals_burn_claim_distribution`: supplier 79 percent, block
-proposer 14 percent, DAO 4.5 percent, service owner (source owner) 2.5
-percent, application 0. So at 500 compute units on Mainnet, a relay
-costs the application 100 upokt, of which the supplier share is 79
-upokt and the service owner share is 2.5 upokt before any supplier
-revenue share you configure in the stake. Query them again before you
-price, because governance can change them:
+Settlement does not mint the whole burned relay cost, and it does not
+pay the whole minted amount to the supplier. The live tokenomics
+parameters on 2026-12-11, the same distribution and mint ratio on Beta
+and Mainnet, evidence 12, set `mint_ratio` to 0.975 and split each
+settled claim under `mint_equals_burn_claim_distribution`: supplier 79
+percent, block proposer 14 percent, DAO 4.5 percent, service owner
+(source owner) 2.5 percent, application 0. Those percentages apply to
+the minted amount, not directly to the burn. At 500 compute units on
+Mainnet, a relay costs the application 100 upokt burned. Settlement
+mints 97.5 upokt, split about 77.025 upokt to the supplier, 13.65
+upokt to the block proposer, about 4.3875 upokt to the DAO, and about
+2.4375 upokt to the service owner, before any supplier revenue share
+you configure in the stake. Query them again before you price, because
+governance can change them:
 
 ```bash
 pocketd query tokenomics params --network=main -o json
@@ -480,16 +486,21 @@ python3 examples/make-card.py \
 The generator parses and
 validates each URL: https scheme, a real hostname, no whitespace, control
 characters, credentials, or quote and JSON syntax characters. It refuses
-a bare `https://`, reserved hosts including the localhost, local,
-invalid, example, test, onion, and internal top level domains and
-example.com, example.org, and example.net with any subdomain, a malformed
-service ID, a non-kebab-case API name, and
-an invalid or future `--updated` date, and it builds the card by assigning
-parsed JSON fields, so a URL can never inject card fields. It refuses a
-card of 4 KiB or more unless you pass `--allow-large-card`, because the
-Service Audit fails cards of 4 KiB or larger, and it refuses to overwrite
-an existing output file unless you pass `--force`. The write is atomic
-and never follows a symlink at the output path. The chain
+a bare `https://`, reserved and placeholder hosts including the
+localhost, local, invalid, example, test, onion, and internal top level
+domains and example.com, example.org, example.net, and your-domain.com
+with any subdomain, so the `docs.your-domain.com` URLs above must be
+replaced with your own published pages. It also refuses a malformed
+service ID, a non-kebab-case API name, any service ID or API name still
+containing `your-unique-suffix`, and an invalid `--updated` date or one
+after the current UTC date. It builds the card by assigning parsed JSON
+fields, so a URL can never inject card fields. It refuses a card of
+4 KiB or more unless you pass `--allow-large-card`, because the Service
+Audit fails cards of 4 KiB or larger, and it refuses to overwrite an
+existing output file unless you pass `--force`. The write is atomic and
+never follows a symlink at the output path. A symlinked parent
+directory is followed deliberately, so only write through a parent
+directory you trust. The chain
 hard limit is 256 KiB, but auditability is the real bar. Never inline the
 full API specification in the card.
 
@@ -519,7 +530,7 @@ pocketd tx service validate-card "$CARD_FILE"
 Expected, with your byte count:
 
 ```text
-✅ valid service card: pocket-service-card/v1, 3934 bytes (onchain max 262144)
+✅ valid service card: pocket-service-card/v1, 3937 bytes (onchain max 262144)
 ```
 
 Standalone validation catches card errors early, before they cost gas.
@@ -629,6 +640,10 @@ You need at least the fee plus a gas buffer. For a new service the
 registration script requires the live fee plus 1 POKT and refuses before
 broadcasting if the balance is short. An owner update and a dry run
 require only the 1 POKT gas buffer, because no creation fee is charged.
+That buffer is a minimum balance rule, not a proof that every adjusted
+gas estimate fits inside it. The script caps the gas price at 4upokt,
+which limits price only: at 4upokt, 1 POKT covers at most 250000
+adjusted gas, and at the default 1upokt it covers at most 1000000.
 
 ## Part 6: Register on Beta
 
@@ -636,20 +651,26 @@ From the repo root, with `SERVICE_ID`, `API_NAME`, `KEY`,
 `KEYRING_BACKEND`, `POCKETD_HOME`, and `CARD_FILE` set as in Choose your
 identity first. The scripted path checks everything first: your ID, name, and compute
 units against the Pocket rules, safety switches that must be exactly 0
-or 1, a keyring backend allowlist, a gas price capped at 4upokt so the
-fee stays inside the 1 POKT buffer, the card itself for unreplaced
-placeholders, reserved or loopback URLs, exactly one identity probe
-with the right method and JSON path, spec API name, a valid non-future
-updated date, and the 4 KiB audit size, then card validation, the signer
-address shape, that the ID is free or that you own it and asked for an
-update, and the balance across every balance page against the live fee.
-The ID check is fail-closed: the ID counts as free only on the exact
-live NotFound error naming your ID, as shown in Part 3. An RPC outage, a
-timeout, a NotFound for a different ID, or malformed output aborts the
-script before anything is broadcast. Every pocketd call runs under an
-internal timeout. Then it broadcasts and polls, with a bounded window,
-until the transaction commits. Malformed broadcast output and malformed
-query output never crash the script or read as success.
+or 1, a keyring backend allowlist, a gas price capped at 4upokt as a
+price limit only, the card itself for unreplaced placeholders including
+your-domain.com hosts, reserved or loopback URLs, exactly one identity
+probe with the right method and JSON path, spec API name, a valid
+`updated` date not after the current UTC date, and the 4 KiB audit
+size, then card validation, the signer address as valid pokt bech32
+with a correct checksum, that the ID is free or that you own it and
+asked for an update, and the balance across every balance page against
+the live fee, with pagination total and page-key shape validated. The
+ID check is fail-closed: the ID counts as free only when show-service
+exits with status exactly 1, stdout is empty, and stderr is exactly the
+one documented NotFound line naming your ID, allowing only a final
+newline, as shown in Part 3. An RPC outage, a timeout, a NotFound for a
+different ID, extra output beside the line, or malformed output aborts
+the script before anything is broadcast. Every pocketd call runs under
+an internal timeout. Then it broadcasts and polls, with a bounded
+window, until the transaction commits. Commitment requires the exact
+64-character uppercase hex txhash, a strict integer code, and a strict
+integer height greater than zero. Malformed broadcast output and
+malformed query output never crash the script or read as success.
 
 ```bash
 SERVICE_ID="$SERVICE_ID" API_NAME="$API_NAME" KEY="$KEY" \
@@ -814,13 +835,20 @@ deployment guide at https://docs.pocket.network/services/deploy/. The
 complete sanitized configuration files this part uses live in
 `examples/deploy/` in this repo: `miner.yaml`, `relayer.yaml`, `redis.conf`,
 `docker-compose.yaml`, `supplier_stake_config.yaml`,
-`app_stake_config.yaml`, `pocket-ap.yaml`, `sage-service.yaml`, and
-`Caddyfile.example`. Every placeholder in them is a `REPLACE_WITH_...` token
-or the `relay.example.org` hostname. Substitute each one before use, with
-the preparation steps below. The miner and relayer configs were validated
-with the pocket-relay-miner v0.1.6 binary against Mainnet endpoints, with a
-throwaway key, on 2026-12-11. That validation used the Docker Compose path
-with the exact shipped files after substitution. Validation proves the files
+`app_stake_config.yaml`, `pocket-ap.yaml`, `sage-service.yaml`,
+`Caddyfile.example`, and `check-placeholders.sh`. Every placeholder in them
+is a `REPLACE_WITH_...` token or the `relay.example.org` hostname.
+Substitute each one before use, with the preparation steps below. The miner
+and relayer configs were validated on 2026-12-11 with the pocket-relay-miner
+v0.1.6 binary against Mainnet endpoints, with a throwaway key, using copies
+of the shipped files with three substitutions for local validation only: the
+service ID placeholder replaced with `text-fingerprint-v1`, the keys file
+path pointed at a throwaway key file outside the repo, and the compose
+service hostnames `redis` and `backend` replaced with `127.0.0.1`. That was
+binary-copy validation, exactly as evidence 13 records. It was not Docker
+Compose validation of the exact shipped files, and the compose file gained
+the loopback miner metrics port after that validation. Run the Compose
+validation below on your host before staking. Validation proves the files
 load. It does not prove your deployment serves relays. Only a settled claim
 proves that.
 
@@ -889,7 +917,7 @@ export SERVICE_ID="text-fingerprint-your-unique-suffix"
 export SERVICE_NAME="Text Fingerprint"
 export API_NAME="${SERVICE_ID}-api"
 export COMPUTE_UNITS=500
-export CARD_FILE="build/card.json"
+export CARD_FILE="$PWD/build/card.json"
 export MAIN_HOME="$HOME/.pocket-provider-main"
 export KEYRING_BACKEND=os
 export OWNER_KEY=provider-main
@@ -898,8 +926,11 @@ export APP_KEY=app-main
 export RELAY_HOSTNAME="relay.your-domain.com"
 ```
 
-Set `RELAY_HOSTNAME` to a hostname you control, with DNS you can point
-at the deployment host. The shipped `relay.example.org` placeholder is
+Run that variable block from the repo root, so `CARD_FILE` becomes an
+absolute path and still resolves after Part 8 moves into
+`examples/deploy`. Set `RELAY_HOSTNAME` to a hostname you control, with
+DNS you can point at the deployment host. The shipped
+`relay.example.org` placeholder and `relay.your-domain.com` are both
 refused by the preparation check below.
 
 Key safety is not optional with real money. The `os` backend uses your
@@ -1073,23 +1104,36 @@ and proofs that determine payment.
 
 Prepare the files. You need `OWNER_ADDRESS`, `OPERATOR_ADDRESS`,
 `SERVICE_ID`, and `RELAY_HOSTNAME` set from the account steps above.
-The check at the end excludes backup files and the two example files,
-searches case-insensitively, and must print no placeholders left:
+The preparation check refuses placeholder service IDs and hostnames,
+including `relay.your-domain.com` and any `your-domain.com` subdomain,
+fails if an expected deployment file is missing, and searches
+`Caddyfile.example` explicitly through `check-placeholders.sh`. It must
+print no placeholders left:
 
 ```bash
 cd examples/deploy
 case "$SERVICE_ID" in
-  *REPLACE*|text-fingerprint-your-unique-suffix)
+  *REPLACE*|*your-unique-suffix*)
     echo "set SERVICE_ID to your registered service ID first" >&2
     false
     ;;
 esac
-case "$RELAY_HOSTNAME" in
-  relay.example.org|*example.org*|*REPLACE*)
+RELAY_HOSTNAME_LOWER="$(printf '%s' "$RELAY_HOSTNAME" | tr '[:upper:]' '[:lower:]')"
+case "$RELAY_HOSTNAME_LOWER" in
+  relay.example.org|example.org|*.example.org|example.com|*.example.com|example.net|*.example.net|your-domain.com|*.your-domain.com|*replace*|*your-unique-suffix*|*/*|*:*|*' '*)
     echo "set RELAY_HOSTNAME to your own hostname first" >&2
     false
     ;;
 esac
+for FILE in miner.yaml relayer.yaml redis.conf docker-compose.yaml \
+  supplier_stake_config.yaml app_stake_config.yaml pocket-ap.yaml \
+  sage-service.yaml Caddyfile.example supplier-keys.example.yaml \
+  check-placeholders.sh; do
+  if [ ! -f "$FILE" ]; then
+    echo "expected deployment file $FILE is missing" >&2
+    false
+  fi
+done
 sed -i.bak "s/REPLACE_WITH_YOUR_SERVICE_ID/$SERVICE_ID/g" \
   relayer.yaml supplier_stake_config.yaml app_stake_config.yaml \
   pocket-ap.yaml sage-service.yaml
@@ -1099,15 +1143,17 @@ sed -i.bak "s/REPLACE_WITH_OPERATOR_ADDRESS/$OPERATOR_ADDRESS/g" \
   supplier_stake_config.yaml
 sed -i.bak "s/relay.example.org/$RELAY_HOSTNAME/g" \
   supplier_stake_config.yaml Caddyfile.example
-grep -R -i -E 'replace|example\.org' \
-  --exclude='*.bak' --exclude='*.example' \
-  --exclude='*.example.yaml' . || echo "no placeholders left"
+./check-placeholders.sh
 ```
 
-Any line the grep prints is a placeholder that still needs your value.
-Fix it and run the check again. Only when it prints no placeholders
-left, remove the backups: `rm -f *.bak`. Stay in `examples/deploy` for
-the rest of Part 8 unless a step says otherwise.
+Any line the check prints is a placeholder that still needs your value.
+Fix it and run the check again. The check distinguishes grep exit 1,
+no matches, from grep errors, which fail closed, and it fails if an
+expected deployment file is absent. `supplier-keys.example.yaml` must
+exist but is not content-searched, because it is the retained template
+for the git-ignored `supplier-keys.yaml` you create next. Only when it
+prints no placeholders left, remove the backups: `rm -f *.bak`. Stay in
+`examples/deploy` for the rest of Part 8 unless a step says otherwise.
 
 Create the operator keys file from the keyring. This exports the operator
 private key, so do it on the deployment host only, keep the file mode
@@ -1223,11 +1269,10 @@ be gzipped. Answer well inside the relay timeout. A relay that finishes
 after the session plus its grace period is not paid. Keep the JSON access
 log, and alert on 5xx responses and on health probe failures.
 
-Start the stack from `examples/deploy`, Redis first by dependency, then
-miner, then relayer:
+Start the stack from `examples/deploy`, where Part 8 has kept you,
+Redis first by dependency, then miner, then relayer:
 
 ```bash
-cd examples/deploy
 SERVICE_ID="$SERVICE_ID" docker compose -f docker-compose.yaml up -d
 docker compose -f docker-compose.yaml ps
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/ready
@@ -1370,8 +1415,10 @@ POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
   --service "$SERVICE_ID" --rpc-type rest \
   -X POST --path /v1/fingerprint \
   -d '{"text": "Pocket Network"}' -v
-unset APP_KEY_HEX
 ```
+
+Keep `APP_KEY_HEX` set only until the comparison call below finishes,
+then unset it. If you skip the comparison, unset it now.
 
 The answer must carry the same SHA-256 as Part 1. The `--compare` flag
 takes a required URL argument: it sends the same request straight to
@@ -1458,7 +1505,11 @@ https://docs.pocket.network/agent-services/list-your-service/.
 
 ### Manage the service: update, transfer, allowlist
 
-All three commands are owner-signed and cost gas only. The fee flags below
+All three commands are owner-signed and cost gas only. They run from
+`examples/deploy`, where Part 8 has kept you, and `CARD_FILE` is the
+absolute repo-root card path set at the start of Part 8, so the update
+command resolves the repo-root card rather than a path inside
+`examples/deploy`. The fee flags below
 follow the same guide pattern. Re-read the live compute units before any
 update, because `add-service` replaces the name and price with what you
 pass. A stale price silently reprices the service.
@@ -1513,25 +1564,29 @@ right default for a public service.
 
 ## Evidence
 
-Each evidence file records the checks it ran with their exact argv,
-environment where it differs from inherited, date, exit status, and raw
-output, or labels the block a summary where raw output is not what it
-shows. Historical Beta steps that cannot be re-run, the faucet grant and
-the registration broadcast, are labelled historical, and their results
-are re-queried live in later evidence. Evidence 11 is recaptured from a
-fresh clone at the recorded final code commit, so the clean
-reproduction proves the exact code tree; the evidence commit on top of
-it changes no code.
+Captured command blocks in the evidence files record the exact argv,
+working directory, environment, date, exit status, and raw stdout and
+stderr. That uniformity applies to captured blocks only. Historical
+summaries and actions with no argv, such as the faucet grant, label the
+provenance fields that were not captured or do not apply rather than
+inventing them, and their results are re-queried live in later
+evidence. Evidence 11 is recaptured from a fresh clone at the recorded
+final code commit, with the clone command, HEAD, and clean status
+recorded, so the clean reproduction proves that exact code and README
+tree. The evidence-only commit on top of it adds the reproduction
+record and changes no code, README claim, test, or config.
 
 - `evidence/01-install-and-checksum.txt`: release checksums for every
   platform, archive verification, binary version.
-- `evidence/02-backend-test.txt`: identity, health, fingerprint, bad
-  input, oversize refusal, independent hash, backend test suite.
+- `evidence/02-backend-test.txt`: backend startup command and
+  environment, identity, health, fingerprint, bad input, oversize
+  refusal, backend test suite.
 - `evidence/03-beta-params-and-id-check.txt`: live Beta parameters, the
   author's ID now taken, the historical pre-registration NotFound, API
   name claim check, compute-unit distribution.
-- `evidence/04-card-validation.txt`: reader card generation, validation of
-  the registered and generated cards, card sizes.
+- `evidence/04-card-validation.txt`: reader card generation with a
+  non-placeholder stand-in domain, validation of the registered and
+  generated cards, placeholder host and ID refusal, card sizes.
 - `evidence/05-faucet-and-balance.txt`: author signer key name `provider`,
   mnemonic discarded and never captured with the keyring-retention warning,
   faucet grant, balance arithmetic.
@@ -1543,22 +1598,27 @@ it changes no code.
 - `evidence/09-verify-script-run.txt`: `verify.sh` against the live Beta
   service.
 - `evidence/10-script-guard-tests.txt`: the full script guard suite,
-  exact NotFound classification, fail-closed safety switches, keyring
-  allowlist, gas cap, card gate defects, make-card reserved hosts and
-  output safety, balance pagination, update repricing guard, broadcast
-  recovery, dry-run symlink refusal, verify under PYTHONOPTIMIZE, and
+  sole-result NotFound classification, strict transaction polling,
+  fail-closed safety switches, keyring allowlist, gas price cap, card
+  gate defects, make-card placeholder refusal and output safety,
+  balance pagination totals and page keys, bech32 checksum checks,
+  update repricing guard, broadcast recovery, dry-run symlink refusal,
+  verify under PYTHONOPTIMIZE, deploy placeholder checks, and
   check-api-name pagination, run against a fake pocketd so nothing
   broadcasts.
-- `evidence/11-clean-reproduction.txt`: backend tests, script tests, and
-  live verification from a fresh clone at the recorded final code
-  commit, with the commit, clean status, exact argv, and live result
-  recorded.
-- `evidence/12-pricing.txt`: cost-per-relay arithmetic and the live
-  settlement distribution from the tokenomics parameters, with the
-  executable commands recorded.
-- `evidence/13-deploy-config-validation.txt`: the shipped `examples/deploy/`
-  miner and relayer configs validated with the pocket-relay-miner v0.1.6
-  binary against Mainnet endpoints, with a throwaway key.
+- `evidence/11-clean-reproduction.txt`: clone command, backend tests,
+  script tests, and live verification from a fresh clone at the
+  recorded final code commit, with HEAD, clean status, exact argv, and
+  live result recorded.
+- `evidence/12-pricing.txt`: cost-per-relay arithmetic, `mint_ratio`
+  0.975, and the live settlement distribution from the tokenomics
+  parameters on Beta and Mainnet, with the resulting amounts from a
+  100 upokt burn and the executable commands recorded.
+- `evidence/13-deploy-config-validation.txt`: binary-copy validation of the
+  `examples/deploy/` miner and relayer configs with the pocket-relay-miner
+  v0.1.6 binary against Mainnet endpoints, with a throwaway key and the
+  three local substitutions recorded. It is not Docker Compose validation of
+  the exact shipped files.
 
 Run the tests yourself:
 
@@ -1571,9 +1631,10 @@ bash tests/test_scripts.sh
 The first two need no network and no pocketd. The third queries the live
 Beta service and fails, rather than skipping, if pocketd is missing. CI
 runs the backend and script tests on Ubuntu and macOS across Python 3.10
-and 3.12, syntax-checks each shell script separately, runs `verify.sh`
-against a fake pocketd, checks make-card refusal of invalid URLs and
-dates, and validates the generated and registered cards with a
+and 3.12, syntax-checks each shell script separately including the
+deploy placeholder check, runs `verify.sh` against a fake pocketd,
+checks make-card refusal of invalid and placeholder URLs and dates,
+and validates the generated and registered cards with a
 checksum-verified pocketd.
 
 ## Sources

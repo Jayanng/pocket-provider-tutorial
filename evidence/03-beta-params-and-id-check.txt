@@ -104,8 +104,12 @@ Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's
 ## Historical pre-registration ID check, summary of the build record
 
 Date: 2026-12-11, before registration
-Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file.
-Summary: querying text-fingerprint-v1 on Beta before registration returned exit status 1 with an explicit NotFound error, service not found. That was true before the author registered the ID. It is not what a reader gets now: the query above shows the ID registered to the author. Readers check their own chosen ID and expect explicit NotFound for that ID before registering.
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05 (repo root, from the build record)
+Environment: inherited sandbox environment; exact overrides were not captured in the build record
+Argv: not captured exactly in the build record. Command form: pocketd query service show-service text-fingerprint-v1 --network=beta -o json, with the sandbox node flag described in the notes above
+Exit status: 1
+Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file. The argv, environment, stdout, and stderr were not captured exactly, so they are labelled here rather than reconstructed as raw evidence.
+Summary: querying text-fingerprint-v1 on Beta before registration returned exit status 1 with an explicit NotFound error, service not found. That was true before the author registered the ID. It is not what a reader gets now: the query above shows the ID registered to the author. Readers check their own chosen ID and expect the sole exact NotFound line for that ID before registering. The exact live shape is captured below.
 
 ## API name claim check on Beta, full registry with pagination
 
@@ -173,7 +177,7 @@ Raw stdout:
 (empty)
 Raw stderr:
 rpc error: code = NotFound desc = service ID not found: "text-fingerprint-your-unique-suffix"
-Note: This exact stderr line naming the requested ID, with exit status 1, is the only result register.sh counts as free. --node tcp://127.0.0.1:26657 is the author's sandbox RPC forwarder; a normal machine omits it.
+Note: This exact stderr line naming the requested ID is the only result register.sh counts as free, and only as the sole result: exit status exactly 1, empty stdout, and stderr consisting of exactly this one line allowing only a final newline. Extra warnings, duplicate lines, trailing content, the line on stdout, or any other status abort without broadcast. --node tcp://127.0.0.1:26657 is the author's sandbox RPC forwarder; a normal machine omits it.
 
 ## API name claim check with pagination total
 
@@ -187,4 +191,4 @@ checked 144 services on beta (15 without a card); text-fingerprint-api claimed b
 ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
 Raw stderr:
 (empty)
-Note: The checker passes --page-count-total on every registry page, so the total and pagination fail-closed checks engage against live responses.
+Note: The checker passes --page-count-total on every registry page and requires pagination metadata with a valid total on every page, so the total and pagination fail-closed checks engage against live responses.

@@ -20,8 +20,6 @@
 #   CARD_FILE        default: examples/card.json for the author's service,
 #                    build/card.json for any other service
 #   PORT             default: 0, the backend picks a free port
-#   EXPECTED_VERSION default: 0.2.0, the backend version identity and
-#                    health must report exactly
 #   POCKETD_BIN      default: pocketd
 #   POCKETD_NODE     optional CometBFT RPC node override
 #   POCKETD_TIMEOUT_SECONDS
@@ -39,13 +37,16 @@ SERVICE_NAME="${SERVICE_NAME:-Text Fingerprint}"
 COMPUTE_UNITS="${COMPUTE_UNITS:-500}"
 NETWORK="${NETWORK:-beta}"
 PORT="${PORT:-0}"
-EXPECTED_VERSION="${EXPECTED_VERSION:-0.2.0}"
+# The shipped backend version is fixed here, not caller-overridable,
+# so identity and health cannot be made to pass against another build
+# by setting an environment variable.
+EXPECTED_VERSION="0.2.0"
 POCKETD_BIN="${POCKETD_BIN:-pocketd}"
 POCKETD_TIMEOUT_SECONDS="${POCKETD_TIMEOUT_SECONDS:-60}"
 AUTHOR_SERVICE_ID="text-fingerprint-v1"
 AUTHOR_OWNER="pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"
 
-for TOOL in python3 curl cmp sed head mktemp sleep cat; do
+for TOOL in dirname python3 curl cmp sed head mktemp sleep cat date rm env cut; do
   if ! command -v "$TOOL" >/dev/null 2>&1; then
     echo "FAIL: required tool $TOOL not found on PATH" >&2
     exit 1
@@ -57,6 +58,10 @@ case "$SERVICE_ID" in
     exit 1
     ;;
 esac
+if [ "${#SERVICE_ID}" -gt 42 ]; then
+  echo "FAIL: SERVICE_ID is longer than 42 characters" >&2
+  exit 1
+fi
 case "$COMPUTE_UNITS" in
   ''|*[!0-9]*|0?*)
     echo "FAIL: COMPUTE_UNITS must be a positive integer" >&2
@@ -113,13 +118,51 @@ case "$CARD_FILE" in
     ;;
 esac
 python3 -I - "$EXPECTED_OWNER" <<'PYEOF'
-import re
 import sys
 
-if not re.fullmatch(r"pokt1[0-9a-z]{38}", sys.argv[1]):
+CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+address = sys.argv[1]
+
+
+def valid_pokt_address(value):
+    if len(value) != 43 or not value.startswith("pokt1"):
+        return False
+    data_part = value[5:]
+    if any(char not in CHARSET for char in data_part):
+        return False
+    values = [CHARSET.index(char) for char in data_part]
+    expanded = [ord(char) >> 5 for char in "pokt"] + [0] + [
+        ord(char) & 31 for char in "pokt"
+    ]
+    checksum = 1
+    generators = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD,
+                  0x2A1462B3]
+    for item in expanded + values:
+        top = checksum >> 25
+        checksum = ((checksum & 0x1FFFFFF) << 5) ^ item
+        for index in range(5):
+            if (top >> index) & 1:
+                checksum ^= generators[index]
+    if checksum != 1:
+        return False
+    accumulator = 0
+    bits = 0
+    payload = []
+    for item in values[:-6]:
+        accumulator = (accumulator << 5) | item
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            payload.append((accumulator >> bits) & 0xFF)
+    return len(payload) == 20 and bits < 5 and (
+        (accumulator << (8 - bits)) & 0xFF
+    ) == 0
+
+
+if not valid_pokt_address(address):
     print(
-        "FAIL: EXPECTED_OWNER is not a well formed Pocket address: "
-        + repr(sys.argv[1]),
+        "FAIL: EXPECTED_OWNER is not a valid pokt bech32 address "
+        "with a correct checksum: " + repr(address),
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -216,13 +259,29 @@ while [ "$(date +%s)" -lt "$READINESS_DEADLINE" ]; do
   ACTUAL_PORT="$(sed -n 's/.*backend listening on 127.0.0.1:\([0-9][0-9]*\).*/\1/p' \
     "$BACKEND_LOG" | head -1)"
   if [ -n "$ACTUAL_PORT" ]; then
-    if IDENTITY_JSON="$(curl -q -fsS --noproxy '*' --max-time 2 \
+    # Bound each readiness curl by the time actually remaining, so
+    # the stated 30 second deadline is exact rather than deadline
+    # plus a final two second curl.
+    READINESS_REMAINING=$((READINESS_DEADLINE - $(date +%s)))
+    if [ "$READINESS_REMAINING" -le 0 ]; then
+      break
+    fi
+    READINESS_MAX_TIME=2
+    if [ "$READINESS_REMAINING" -lt 2 ]; then
+      READINESS_MAX_TIME="$READINESS_REMAINING"
+    fi
+    if IDENTITY_JSON="$(curl -q -fsS --noproxy '*' \
+        --max-time "$READINESS_MAX_TIME" \
         "http://127.0.0.1:$ACTUAL_PORT/v1/version" \
         2>"$WORK_DIR/curl.err")"; then
       break
     fi
     IDENTITY_JSON=""
     LAST_CURL_ERROR="$(cat "$WORK_DIR/curl.err")"
+  fi
+  READINESS_REMAINING=$((READINESS_DEADLINE - $(date +%s)))
+  if [ "$READINESS_REMAINING" -le 0 ]; then
+    break
   fi
   sleep 0.2
 done
@@ -260,7 +319,13 @@ print("identity ok:", payload["service"], payload["version"])
 fi
 
 echo "== health =="
-HEALTH_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 "http://127.0.0.1:$ACTUAL_PORT/v1/health")"
+if ! HEALTH_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 \
+    "http://127.0.0.1:$ACTUAL_PORT/v1/health" \
+    2>"$WORK_DIR/curl.err")"; then
+  echo "FAIL: health curl failed: $(cat "$WORK_DIR/curl.err")" >&2
+  print_backend_log
+  exit 1
+fi
 printf '%s\n' "$HEALTH_JSON"
 if ! printf '%s' "$HEALTH_JSON" | python3 -I -c '
 import json, sys
@@ -282,10 +347,14 @@ print("health ok: readiness and fingerprint self-test passed")
 fi
 
 echo "== fingerprint =="
-ANSWER_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 -X POST \
+if ! ANSWER_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 -X POST \
   "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
   -H 'Content-Type: application/json' \
-  -d '{"text": "Pocket Network"}')"
+  -d '{"text": "Pocket Network"}' 2>"$WORK_DIR/curl.err")"; then
+  echo "FAIL: fingerprint curl failed: $(cat "$WORK_DIR/curl.err")" >&2
+  print_backend_log
+  exit 1
+fi
 printf '%s\n' "$ANSWER_JSON"
 if ! printf '%s' "$ANSWER_JSON" | python3 -I -c '
 import json, sys
@@ -314,14 +383,21 @@ echo "$EXPECTED_HASH"
 if [ "$EXPECTED_HASH" != \
   "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356" ]; then
   echo "FAIL: independent SHA-256 does not match the backend answer" >&2
+  print_backend_log
   exit 1
 fi
 echo "MATCH: backend hash equals the independent SHA-256"
 
 echo "== bad input refused =="
-BAD_STATUS="$(curl -q -sS --noproxy '*' --max-time 5 -o "$WORK_DIR/bad.json" -w '%{http_code}' \
-  -X POST "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
-  -H 'Content-Type: application/json' -d '{"text": 42}')"
+if ! BAD_STATUS="$(curl -q -sS --noproxy '*' --max-time 5 \
+    -o "$WORK_DIR/bad.json" -w '%{http_code}' \
+    -X POST "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
+    -H 'Content-Type: application/json' -d '{"text": 42}' \
+    2>"$WORK_DIR/curl.err")"; then
+  echo "FAIL: bad-input curl failed: $(cat "$WORK_DIR/curl.err")" >&2
+  print_backend_log
+  exit 1
+fi
 cat "$WORK_DIR/bad.json"; echo
 if [ "$BAD_STATUS" != "400" ]; then
   echo "FAIL: bad input returned HTTP $BAD_STATUS, expected 400" >&2
@@ -344,9 +420,13 @@ fi
 echo "== service live on $NETWORK =="
 set -- --network="$NETWORK"
 if [ -n "${POCKETD_NODE:-}" ]; then set -- "$@" --node="$POCKETD_NODE"; fi
-SERVICE_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+if ! SERVICE_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service show-service "$SERVICE_ID" \
-  "$@" -o json)"
+  "$@" -o json)"; then
+  echo "FAIL: pocketd show-service query failed" >&2
+  print_backend_log
+  exit 1
+fi
 if ! printf '%s' "$SERVICE_JSON" | python3 -I -c '
 import json, sys
 try:
@@ -373,9 +453,13 @@ print("on-chain record ok:", actual)
 fi
 
 echo "== raw card byte comparison =="
-run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
+if ! run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service card "$SERVICE_ID" "$@" --raw \
-  > "$WORK_DIR/onchain-card.json"
+  > "$WORK_DIR/onchain-card.json"; then
+  echo "FAIL: pocketd raw card query failed" >&2
+  print_backend_log
+  exit 1
+fi
 if ! cmp "$CARD_FILE" "$WORK_DIR/onchain-card.json"; then
   echo "FAIL: on-chain card differs from $CARD_FILE" >&2
   echo "local sha256:    $(sha256_of "$CARD_FILE")" >&2
