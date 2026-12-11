@@ -554,9 +554,9 @@ except (UnicodeDecodeError, ValueError) as exc:
 
 # Unreplaced placeholders must never reach a permanent registration.
 # Scan the raw text and its bounded repeated percent-decoded forms,
-# so single, double, or triple encoding cannot smuggle a placeholder
-# past the gate. Decoding never grows the text, and the round count
-# is capped, so a hostile card cannot make the scan loop.
+# so single, double, or triple encoding cannot hide a placeholder
+# from the check. Decoding never grows the text, and the round count
+# is capped, so the scan always terminates.
 placeholder_patterns = [
     (r"__[a-z0-9_]+__", "an unreplaced __PLACEHOLDER__"),
     (r"replace_with", "a REPLACE_WITH placeholder"),

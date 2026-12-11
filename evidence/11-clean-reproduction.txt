@@ -1,6 +1,6 @@
 # Evidence 11: clean reproduction from a fresh clone
 
-The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 7d9d7237c9a3001a73ce3b38344afdd346ed0235, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path; no node override was needed or used. A normal machine uses pocketd on PATH. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit c201f0de2ffb2e8b443b6d75ea69f5e8f62117a5. Backend tests, script tests, and the live Beta verification ran in that clone, with the environment recorded per command. The live verification needs network access and pocketd. POCKETD_BIN pointed at a local pocketd binary; no node override was used. A normal machine uses pocketd on PATH.
 
 ## Clone command
 
@@ -15,7 +15,7 @@ Raw stderr:
 Cloning into '/tmp/pocket-provider-clean-clone'...
 done.
 
-Note: Fresh local clone of the final code commit. A reader clones the public GitHub repo instead; the tree is the same commit.
+Note: fresh local clone at the commit above. A reader clones the public GitHub repo instead.
 
 ## Clone HEAD
 
@@ -25,7 +25,7 @@ Environment: inherited, no overrides
 Argv: git rev-parse HEAD
 Exit status: 0
 Raw stdout:
-7d9d7237c9a3001a73ce3b38344afdd346ed0235
+c201f0de2ffb2e8b443b6d75ea69f5e8f62117a5
 Raw stderr:
 (empty)
 

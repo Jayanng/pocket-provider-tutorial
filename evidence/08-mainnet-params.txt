@@ -74,7 +74,7 @@ Raw stdout:
 Raw stderr:
 (empty)
 
-## Author service ID on Mainnet
+## text-fingerprint-v1 on Mainnet
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05

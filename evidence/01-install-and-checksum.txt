@@ -1,6 +1,6 @@
 # Evidence 01: pocketd install and checksum
 
-The checksum file is fetched live from the v0.1.37 release. The archive hashed here is the Linux amd64 archive present in the author's sandbox. The README table gives the matching archive and checksum for Linux arm64 and both macOS builds.
+The checksum file is fetched live from the v0.1.37 release. The archive hashed here is the Linux amd64 archive used for the commands below. The README table gives the matching archive and checksum for Linux arm64 and both macOS builds.
 
 ## Release checksum file, fetched live
 
@@ -17,7 +17,7 @@ a8e044b554567627871e40573446d37eeeede3786754e76f03e7d6f4f4340121  pocket_linux_a
 Raw stderr:
 (empty)
 
-## SHA-256 of the Linux amd64 archive used in this sandbox
+## SHA-256 of the Linux amd64 archive used here
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05

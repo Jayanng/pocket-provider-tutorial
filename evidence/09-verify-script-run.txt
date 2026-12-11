@@ -1,6 +1,6 @@
 # Evidence 09: verify.sh against the live Beta service
 
-Full verification of the backend locally and the author's registered Beta service on chain, including strict parsing of both cards and the raw card byte comparison. Costs nothing. No node override was needed or used in this sandbox run. A normal machine uses pocketd on PATH and omits POCKETD_BIN.
+Full verification of the backend locally and the registered Beta service on chain, including strict parsing of both cards and the raw card byte comparison. Costs nothing. No node override was used. A normal machine uses pocketd on PATH and omits POCKETD_BIN.
 
 ## Full verification
 

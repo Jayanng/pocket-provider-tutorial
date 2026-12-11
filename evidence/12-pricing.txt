@@ -51,7 +51,7 @@ Raw stdout:
 Raw stderr:
 (empty)
 
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints. Live values verified for this capture: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints. Values in this output: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
 
 ## Mainnet tokenomics parameters, mint ratio and settlement distribution, read only
 
@@ -65,5 +65,5 @@ Raw stdout:
 Raw stderr:
 (empty)
 
-Note: Read-only query. Live values verified for this capture: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
+Note: Read-only query. Values in this output: mint_ratio 0.975; mint_equals_burn_claim_distribution supplier 0.79, proposer 0.14, dao 0.045, source_owner 0.025, application 0.
 

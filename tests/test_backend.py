@@ -124,7 +124,7 @@ class BackendTest(unittest.TestCase):
         return payload
 
     def test_server_bind_never_reverse_resolves_the_bind_host(self):
-        # Regression test for the macOS CI failure: HTTPServer.server_bind
+        # HTTPServer.server_bind
         # calls socket.getfqdn on the bind host, and that reverse lookup
         # can block past a readiness timeout on macOS. Startup must not
         # resolve anything.
@@ -845,10 +845,10 @@ class BackendTest(unittest.TestCase):
             100000000,
         )
         self.assertIn(
-            "Exactness scope:", spec["info"]["description"]
+            "Scope: for the documented operations", spec["info"]["description"]
         )
         self.assertIn(
-            "response object shapes and the status codes are exact",
+            "response object shapes and the status codes are as declared",
             spec["info"]["description"],
         )
         self.assertIn(

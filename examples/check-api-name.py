@@ -291,7 +291,7 @@ def claimants_for(services, api_name):
         else:
             metadata = {}
         if "card" not in metadata or metadata["card"] == "":
-            # No card claims nothing. Count it so the report is honest.
+            # No card claims nothing. Count it for the report.
             without_card += 1
             continue
         card = metadata["card"]

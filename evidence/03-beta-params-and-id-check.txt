@@ -1,6 +1,6 @@
 # Evidence 03: Beta parameters, taken ID, API name, price distribution
 
-Live Beta queries from the author's sandbox. The --node flag points at a local RPC forwarder; a normal machine omits it.
+Live Beta queries. A local RPC forwarder was used for these captures (--node); a normal machine omits --node.
 
 ## Beta service params
 
@@ -21,7 +21,7 @@ Raw stdout:
 }
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints.
 
 ## Beta shared params
 
@@ -50,7 +50,7 @@ Raw stdout:
 }
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints.
 
 ## Beta supplier params
 
@@ -63,7 +63,7 @@ Raw stdout:
 {"params":{"min_stake":{"denom":"upokt","amount":"59500000000"},"staking_fee":{"denom":"upokt","amount":"1"},"min_stake_included_services":"1","stake_per_additional_service":{"denom":"upokt","amount":"0"}}}
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints.
 
 ## Beta application params
 
@@ -76,9 +76,9 @@ Raw stdout:
 {"params":{"max_delegated_gateways":"7","min_stake":{"denom":"upokt","amount":"1000000000"}}}
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints.
 
-## The author's ID is now taken on Beta
+## text-fingerprint-v1 is registered on Beta
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
@@ -99,17 +99,17 @@ Raw stdout:
 }
 Raw stderr:
 (empty)
-Note: --node tcp://127.0.0.1:26657 is a local RPC forwarder used in the author's sandbox. A normal machine omits it and --network=beta selects the public Beta endpoints.
+Note: a local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node and --network=beta selects the public Beta endpoints.
 
-## Historical pre-registration ID check, summary of the build record
+## ID check before registration
 
 Date: 2026-12-11, before registration
-Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05 (repo root, from the build record)
-Environment: inherited sandbox environment; exact overrides were not captured in the build record
-Argv: not captured exactly in the build record. Command form: pocketd query service show-service text-fingerprint-v1 --network=beta -o json, with the sandbox node flag described in the notes above
+Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05 (repo root)
+Environment: not recorded
+Argv: not recorded. Command form: pocketd query service show-service text-fingerprint-v1 --network=beta -o json, with a local RPC forwarder (--node) as in the notes above
 Exit status: 1
-Status: historical, not re-run. This is a summary of the build record, not raw output captured for this evidence file. The argv, environment, stdout, and stderr were not captured exactly, so they are labelled here rather than reconstructed as raw evidence.
-Summary: querying text-fingerprint-v1 on Beta before registration returned exit status 1 with an explicit NotFound error, service not found. That was true before the author registered the ID. It is not what a reader gets now: the query above shows the ID registered to the author. Readers check their own chosen ID and expect the sole exact NotFound line for that ID before registering. The exact live shape is captured below.
+Status: before registration, not re-run. Summary only; the full output was not recorded.
+Summary: querying text-fingerprint-v1 on Beta before registration returned exit status 1 with a NotFound error, service not found. The query above shows the ID registered now. Readers check their own chosen ID and expect the sole NotFound line for that ID before registering, in the shape shown below.
 
 ## API name claim check on Beta, full registry with pagination
 
@@ -164,7 +164,7 @@ beta services 144 min 1 p10 500 p25 1000 median 50000 p75 50000 p95 100000 max 5
 main services 282 min 1 p10 889 p25 1579 median 5000 p75 100000 p95 100000 max 500000 at_or_below_500 18 exactly_500 0
 Raw stderr:
 (empty)
-Method: every service is read with page-limit 1000 and increasing page-offset until a short page, so registries larger than one page are fully counted. Percentiles use the nearest-rank method. Beta queries carry the sandbox --node forwarder. Mainnet queries use the public endpoints.
+Method: every service is read with page-limit 1000 and increasing page-offset until a short page, so registries larger than one page are fully counted. Percentiles use the nearest-rank method. Beta queries used a local RPC forwarder (--node). Mainnet queries use the public endpoints.
 
 ## Exact live NotFound shape for a free ID
 
@@ -177,9 +177,9 @@ Raw stdout:
 (empty)
 Raw stderr:
 rpc error: code = NotFound desc = service ID not found: "text-fingerprint-your-unique-suffix"
-Note: This exact stderr line naming the requested ID is the only result register.sh counts as free, and only as the sole result: exit status exactly 1, empty stdout, and stderr consisting of exactly this one line allowing only a final newline. Extra warnings, duplicate lines, trailing content, the line on stdout, or any other status abort without broadcast. --node tcp://127.0.0.1:26657 is the author's sandbox RPC forwarder; a normal machine omits it.
+Note: This exact stderr line naming the requested ID is the only result register.sh counts as free, and only as the sole result: exit status exactly 1, empty stdout, and stderr consisting of exactly this one line allowing only a final newline. Extra warnings, duplicate lines, trailing content, the line on stdout, or any other status abort without broadcast. A local RPC forwarder was used for this capture (--node tcp://127.0.0.1:26657); a normal machine omits --node.
 
-## API name claim check re-run with pagination total
+## API name claim check with pagination total
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
@@ -191,4 +191,4 @@ checked 144 services on beta (15 without a card); text-fingerprint-api claimed b
 ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
 Raw stderr:
 (empty)
-Note: This block is a re-run of the API name claim check above, kept to prove the pagination-total hardening against live responses. The checker passes --page-count-total on every registry page and requires pagination metadata with a valid total on every page, so the total and pagination fail-closed checks engage against live responses.
+Note: the checker passes --page-count-total on every registry page and requires pagination metadata with a valid total on every page.

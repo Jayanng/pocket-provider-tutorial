@@ -17,7 +17,7 @@ gas_wanted 154294
 gas_used 152487
 Raw stderr:
 (empty)
-Note: the stdout above is the extraction output, a summary of the raw transaction JSON, produced by the exact pipeline recorded in argv.
+Note: the stdout above is the extraction output from the raw transaction JSON, produced by the pipeline in argv.
 
 ## On-chain service record
 

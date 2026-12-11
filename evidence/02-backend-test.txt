@@ -19,7 +19,7 @@ Raw stderr:
 {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.21}
 {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.231}
 
-Note: startup is a long-running process, so this block records its exact argv and environment and its termination status rather than pretending it exited before the probes.
+Note: startup is a long-running process. This block records its argv, environment, and termination status.
 
 ## Identity probe
 

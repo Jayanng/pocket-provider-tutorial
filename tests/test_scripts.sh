@@ -4,7 +4,7 @@
 # binaries record their arguments, so no transaction is ever broadcast
 # by these tests. Every fake JSON response is pretty-printed across
 # multiple lines, the shape real pocketd uses for query output, so the
-# suite certifies whole-document parsing and never single-line JSON.
+# suite exercises whole-document parsing, never single-line JSON.
 #
 # Run from the repo root:
 #   bash tests/test_scripts.sh
@@ -1041,11 +1041,10 @@ check "make-card refuses a short date format" 2 \
     "$GOOD_OPERATOR" "2026-2-3")"
 
 # 19. A generated reader card with a non-placeholder ID, API name,
-#     and stand-in public domain: exact fields, no placeholder, and a
-#     size under the 4 KiB audit limit. The updated date is always 10
-#     characters, so the size is the same with or without --updated.
-#     The stand-in domain proves generation only; it is not a claim
-#     that pages are published there.
+#     and example public domain: expected fields, no placeholder, and
+#     a size under the 4 KiB Service Audit limit. The updated date is
+#     always 10 characters, so the size is the same with or without
+#     --updated.
 python3 examples/make-card.py \
   --service-id text-fingerprint-reader-example \
   --api-name text-fingerprint-reader-example-api \
@@ -1533,8 +1532,8 @@ fi
 rm -f build/unsigned-tx.json
 
 # 31. verify.sh under PYTHONOPTIMIZE: mismatched owner and compute units
-#     must still fail, and a matching record must pass even with hostile
-#     inherited backend environment variables.
+#     must still fail, and a matching record must pass even with
+#     conflicting inherited backend environment variables.
 cat > "$WORK_DIR/pocketd-verify" <<'FAKEEOF'
 #!/usr/bin/env bash
 case "$*" in
@@ -1776,9 +1775,10 @@ check_output_contains "deploy grep error is named as a check failure" \
 check_output_not_contains "deploy grep error never passes" \
   "no placeholders left"
 
-# 36. Fifth-audit regressions. Real pocketd pretty-prints query JSON
-#     across many lines. The fake does the same for every response, so
-#     a passing registration here certifies whole-document parsing.
+# 36. Pretty-printed pocketd output. Real pocketd pretty-prints query
+#     JSON across many lines. The fake does the same for every
+#     response, so a passing registration here exercises
+#     whole-document parsing.
 #     First prove the fake shape itself is multi-line.
 FAKE_BALANCE_LINES="$("$POCKETD_BIN" query bank balances \
   "$FAKE_OWNER" --network=beta -o json | wc -l | tr -d ' ')"
@@ -1889,7 +1889,7 @@ check "nonzero broadcast code commits only through query tx" \
   0 "$(cat "$WORK_DIR/exit.txt")"
 check_output_contains "query tx commitment printed" "committed: code 0"
 
-# verify.sh preflight parity with register.sh.
+# verify.sh preflight follows the register.sh rules.
 POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh extra \
   >"$WORK_DIR/out.txt" 2>&1
 check "verify extra CLI argument refused" 1 $?
@@ -1913,7 +1913,7 @@ for BAD_UNITS in 0 1048577 99999999999999999999999; do
     "COMPUTE_UNITS must be an integer from 1 to 1048576"
 done
 
-# Cross-tool rule alignment: one API name length, one placeholder rule
+# Shared rules across tools: one API name length, one placeholder rule
 # set, including case variants and URL path content.
 LONG_API_65="$(printf '%65s' '' | tr ' ' 'a')"
 python3 examples/make-card.py \
@@ -2054,8 +2054,8 @@ else
   FAILURES=$((FAILURES + 1))
 fi
 
-# Sixth-audit README block regressions: preparation rerun, validation
-# depth, Beta conversion, copy guard, and strict embedded parsers.
+# README block checks: preparation rerun, validation, Beta
+# conversion, copy guard, and embedded parsers.
 run_prepare() {
   (
     cd "$PREPARE_TEST_DIR" || exit 99
@@ -2253,10 +2253,9 @@ print("readme parsers strict")
 PYEOF
 check "README embedded parsers refuse duplicate keys" 0 $?
 
-# 37. Sixth-audit regressions.
+# 37. Malformed pocketd output and related checks.
 #
-# NUL and invalid UTF-8 bytes in pocketd JSON refuse on every
-# surface. The corrupt marker sits inside an otherwise passing
+# NUL and invalid UTF-8 bytes in pocketd JSON refuse everywhere. The corrupt marker sits inside an otherwise passing
 # value, so shell command substitution stripping the NUL would have
 # turned it back into a passing run.
 for CORRUPT in nul invalid-utf8; do

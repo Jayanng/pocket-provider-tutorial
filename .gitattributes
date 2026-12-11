@@ -1,0 +1,3 @@
+# The service is Python. Shell scripts are helpers and tests, so they
+# do not count toward the repository language stats.
+*.sh linguist-detectable=false

@@ -82,9 +82,9 @@ PLACEHOLDER_TOKEN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 # Percent-decoding is repeated a bounded number of times when scanning
-# for placeholders, so double or triple encoding cannot smuggle a
-# placeholder past the scan, and a hostile value cannot make the scan
-# loop or expand without limit. Decoding never grows the value.
+# for placeholders, so double or triple encoding cannot hide a
+# placeholder from the scan. The round count is capped, so the scan
+# always terminates. Decoding never grows the value.
 MAX_PERCENT_DECODE_ROUNDS = 5
 
 
