@@ -1,6 +1,6 @@
 # Evidence 11: clean reproduction from a fresh clone
 
-The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit d6395b9dcd3710641047fec923bbabcc8a5c0676. Backend tests, script tests, and the live Beta verification ran in that clone, with the environment recorded per command. The live verification needs network access and pocketd. POCKETD_BIN pointed at a local pocketd binary; no node override was used. A normal machine uses pocketd on PATH.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit be176ef6952e9f68d2ab4e3f86c60e0012642654. Backend tests, script tests, and the live Beta verification ran in that clone, with the environment recorded per command. The live verification needs network access and pocketd. POCKETD_BIN pointed at a local pocketd binary; no node override was used. A normal machine uses pocketd on PATH.
 
 
 ## Clone command
@@ -28,7 +28,7 @@ Environment: inherited, no overrides
 Argv: git rev-parse HEAD
 Exit status: 0
 Raw stdout:
-d6395b9dcd3710641047fec923bbabcc8a5c0676
+be176ef6952e9f68d2ab4e3f86c60e0012642654
 Raw stderr:
 (empty)
 
