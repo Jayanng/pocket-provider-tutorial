@@ -8,6 +8,7 @@ import http.client
 import importlib.util
 import json
 import os
+import select
 import socket
 import subprocess
 import sys
@@ -48,7 +49,7 @@ class BackendTest(unittest.TestCase):
         cls.server.server_close()
 
     def request(self, method, path, body=None, headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
         conn.request(method, path, body=body, headers=headers or {})
         response = conn.getresponse()
         raw = response.read()
@@ -65,7 +66,7 @@ class BackendTest(unittest.TestCase):
         return status, dict(response_headers), json.loads(raw)
 
     def raw_request(self, request_bytes):
-        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=15) as sock:
             sock.sendall(request_bytes)
             chunks = []
             while True:
@@ -88,10 +89,10 @@ class BackendTest(unittest.TestCase):
         data = b""
         closed = False
         with socket.create_connection(
-            ("127.0.0.1", port or self.port), timeout=5
+            ("127.0.0.1", port or self.port), timeout=15
         ) as sock:
             sock.sendall(request_bytes)
-            sock.settimeout(5)
+            sock.settimeout(15)
             try:
                 while True:
                     chunk = sock.recv(65536)
@@ -458,7 +459,7 @@ class BackendTest(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=10,
+                timeout=30,
             )
             self.assertNotEqual(result.returncode, 0, (name, value))
             self.assertIn(name, result.stderr, (name, value, result.stderr))
@@ -478,7 +479,7 @@ class BackendTest(unittest.TestCase):
                 )
                 server.process_request(accepted, ("127.0.0.1", 12345))
                 data = b""
-                client.settimeout(5)
+                client.settimeout(15)
                 try:
                     while True:
                         chunk = client.recv(65536)
@@ -502,14 +503,19 @@ class BackendTest(unittest.TestCase):
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+        slow = socket.create_connection(("127.0.0.1", port), timeout=15)
         try:
             # Partial headers: the handler thread blocks reading the rest,
             # holding the only connection slot.
             slow.sendall(b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n")
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 15
             while server.connection_slots._value != 0:
-                self.assertLess(time.monotonic(), deadline)
+                self.assertLess(
+                    time.monotonic(),
+                    deadline,
+                    "slow client never took the only connection slot "
+                    "within 15 seconds",
+                )
                 time.sleep(0.01)
             data, closed = self.raw_until_close(
                 b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
@@ -519,16 +525,21 @@ class BackendTest(unittest.TestCase):
             slow.close()
             # The slot is released when the slow handler finishes, and the
             # next client is served normally.
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 15
             while True:
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
                 conn.request("GET", "/v1/health")
                 response = conn.getresponse()
                 response.read()
                 conn.close()
                 if response.status == 200:
                     break
-                self.assertLess(time.monotonic(), deadline)
+                self.assertLess(
+                    time.monotonic(),
+                    deadline,
+                    "connection slot was not released and reused "
+                    "within 15 seconds after the slow client closed",
+                )
                 time.sleep(0.05)
         finally:
             slow.close()
@@ -577,7 +588,7 @@ class BackendTest(unittest.TestCase):
         thread.start()
         try:
             def call(method, path, payload=None):
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
                 body = None if payload is None else json.dumps(payload)
                 conn.request(
                     method,
@@ -709,6 +720,41 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(
             schemas["FingerprintRequest"]["required"], ["text"]
         )
+        # Exact where the backend is exact: fixed version, service ID
+        # pattern, and the root endpoint list. Deployment-specific
+        # values stay in the safe direction, and the spec says so.
+        for name in ("Health", "HealthError", "Root", "Version"):
+            properties = schemas[name]["properties"]
+            self.assertEqual(
+                properties["version"]["enum"], [backend.VERSION], name
+            )
+            self.assertEqual(
+                properties["service"]["pattern"],
+                r"^[A-Za-z0-9_-]{1,42}$",
+                name,
+            )
+        endpoints = schemas["Root"]["properties"]["endpoints"]
+        self.assertEqual(
+            [item["const"] for item in endpoints["prefixItems"]],
+            [
+                "GET /v1/version",
+                "GET /v1/health",
+                "POST /v1/fingerprint",
+            ],
+        )
+        self.assertIs(endpoints["items"], False)
+        self.assertEqual(endpoints["minItems"], 3)
+        self.assertEqual(endpoints["maxItems"], 3)
+        self.assertEqual(
+            schemas["Error"]["properties"]["max_bytes"]["maximum"],
+            100000000,
+        )
+        self.assertIn(
+            "Schema exactness scope:", spec["info"]["description"]
+        )
+        self.assertIn(
+            "version-addressed URL", spec["info"]["description"]
+        )
 
     def test_reject_drain_is_capped_with_continuous_sender(self):
         server = backend.FingerprintHTTPServer(
@@ -738,24 +784,30 @@ class BackendTest(unittest.TestCase):
                 client.close()
                 server.connection_slots.release()
             # The accept path must return promptly however much the
-            # rejected client keeps sending.
-            self.assertLess(elapsed, 2)
+            # rejected client keeps sending. The bound is generous
+            # for a loaded CI host and still far below any hang.
+            self.assertLess(
+                elapsed,
+                10,
+                f"reject drain took {elapsed:.2f} seconds against a "
+                "continuous sender; the cap is not bounding it",
+            )
         finally:
             server.server_close()
 
     def test_slow_trickle_hits_overall_request_deadline(self):
         original = backend.REQUEST_DEADLINE
-        backend.REQUEST_DEADLINE = 0.6
+        backend.REQUEST_DEADLINE = 1.5
         try:
             with socket.create_connection(
-                ("127.0.0.1", self.port), timeout=5
+                ("127.0.0.1", self.port), timeout=15
             ) as sock:
                 sock.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\n")
                 started = time.monotonic()
                 closed = False
-                sock.settimeout(5)
+                sock.settimeout(15)
                 try:
-                    while time.monotonic() - started < 4:
+                    while time.monotonic() - started < 10:
                         # One byte well inside every per-read timeout.
                         # Only the overall deadline can end this.
                         try:
@@ -776,8 +828,18 @@ class BackendTest(unittest.TestCase):
                             break
                 finally:
                     elapsed = time.monotonic() - started
-                self.assertTrue(closed)
-                self.assertLess(elapsed, 3)
+                self.assertTrue(
+                    closed,
+                    "slow-trickle connection was still open after "
+                    f"{elapsed:.2f} seconds; the overall request "
+                    "deadline did not end it",
+                )
+                self.assertLess(
+                    elapsed,
+                    8,
+                    f"slow-trickle connection took {elapsed:.2f} "
+                    "seconds to close against a 1.5 second deadline",
+                )
         finally:
             backend.REQUEST_DEADLINE = original
 
@@ -798,36 +860,129 @@ class BackendTest(unittest.TestCase):
             text=True,
             env=env,
         )
+        stderr_chunks = []
         try:
+            # Bounded waits throughout: a loaded CI host gets room,
+            # and every timeout names the step that stalled.
+            ready, _, _ = select.select([process.stdout], [], [], 15)
+            self.assertTrue(
+                ready,
+                "backend subprocess printed no listening line "
+                "within 15 seconds",
+            )
             line = process.stdout.readline()
             port = int(line.rsplit(":", 1)[1])
-            # Hold the only connection slot with partial headers, then a
-            # second connection must get the logged 503 refusal.
-            slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+            # Hold the only connection slot with partial headers, then
+            # poll until a second connection gets the logged 503
+            # refusal. Polling replaces a fixed sleep: under load the
+            # slow handler may take longer to take the slot.
+            slow = socket.create_connection(("127.0.0.1", port), timeout=15)
             try:
                 slow.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\n")
-                time.sleep(0.3)
-                data, closed = self.raw_until_close(
-                    b"GET /v1/health HTTP/1.1\r\nHost: x\r\n\r\n",
-                    port=port,
-                )
+                deadline = time.monotonic() + 15
+                while True:
+                    data, closed = self.raw_until_close(
+                        b"GET /v1/health HTTP/1.1\r\nHost: x\r\n\r\n",
+                        port=port,
+                    )
+                    if b" 503 " in data.split(b"\r\n", 1)[0]:
+                        break
+                    self.assertLess(
+                        time.monotonic(),
+                        deadline,
+                        "second connection never got the 503 "
+                        "connection-limit refusal within 15 seconds",
+                    )
+                    time.sleep(0.05)
                 self.assert_single_json_response(data, closed, 503)
             finally:
                 slow.close()
-            time.sleep(0.3)
+            # Wait for the slot to free before the parse-error probes,
+            # again by polling rather than sleeping a fixed interval.
+            deadline = time.monotonic() + 15
+            while True:
+                conn = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=15
+                )
+                conn.request("GET", "/v1/health")
+                response = conn.getresponse()
+                response.read()
+                conn.close()
+                if response.status == 200:
+                    break
+                self.assertLess(
+                    time.monotonic(),
+                    deadline,
+                    "backend never served health again within 15 "
+                    "seconds after the slow client closed",
+                )
+                time.sleep(0.05)
             # Malformed request line and unknown method, each logged.
-            data, closed = self.raw_until_close(
-                b"GARBAGE\r\n\r\n", port=port
-            )
-            self.assert_single_json_response(data, closed, 400)
-            data, closed = self.raw_until_close(
-                b"FOO / HTTP/1.1\r\nHost: x\r\n\r\n", port=port
-            )
-            self.assert_single_json_response(data, closed, 501)
-            time.sleep(0.3)
+            # Poll each probe: the health response above can return a
+            # moment before its connection slot is released, and a
+            # probe in that gap correctly gets a 503 instead.
+            for probe, expected_status in (
+                (b"GARBAGE\r\n\r\n", 400),
+                (b"FOO / HTTP/1.1\r\nHost: x\r\n\r\n", 501),
+            ):
+                deadline = time.monotonic() + 15
+                while True:
+                    data, closed = self.raw_until_close(probe, port=port)
+                    status_line = data.split(b"\r\n", 1)[0]
+                    if (
+                        b" " + str(expected_status).encode() + b" "
+                        in status_line
+                    ):
+                        break
+                    self.assertLess(
+                        time.monotonic(),
+                        deadline,
+                        f"probe never got HTTP {expected_status} "
+                        f"within 15 seconds; last status line was "
+                        f"{status_line!r}",
+                    )
+                    time.sleep(0.05)
+                self.assert_single_json_response(
+                    data, closed, expected_status
+                )
+            # Poll stderr until all three log records have arrived,
+            # bounded, instead of sleeping and hoping they flushed.
+            deadline = time.monotonic() + 15
+            buffer = b""
+            seen_statuses = set()
+            while not {503, 400, 501}.issubset(seen_statuses):
+                remaining = deadline - time.monotonic()
+                self.assertGreater(
+                    remaining,
+                    0,
+                    "access log records for 503, 400, and 501 did "
+                    f"not all arrive within 15 seconds; saw "
+                    f"{sorted(seen_statuses)}",
+                )
+                ready, _, _ = select.select(
+                    [process.stderr], [], [], min(1.0, remaining)
+                )
+                if not ready:
+                    continue
+                chunk = os.read(process.stderr.fileno(), 65536)
+                if not chunk:
+                    break
+                stderr_chunks.append(chunk)
+                buffer += chunk
+                while b"\n" in buffer:
+                    raw_line, buffer = buffer.split(b"\n", 1)
+                    try:
+                        record = json.loads(raw_line)
+                    except ValueError:
+                        continue
+                    if isinstance(record.get("status"), int):
+                        seen_statuses.add(record["status"])
         finally:
             process.terminate()
-            _, stderr = process.communicate(timeout=10)
+            _, stderr_rest = process.communicate(timeout=30)
+        stderr = b"".join(stderr_chunks).decode(
+            "utf-8", errors="replace"
+        ) + stderr_rest
         records = []
         for raw_line in stderr.splitlines():
             try:

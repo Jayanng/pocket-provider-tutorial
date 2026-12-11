@@ -2,7 +2,9 @@
 # Tests for examples/register.sh, examples/verify.sh,
 # examples/make-card.py, and examples/check-api-name.py. Fake pocketd
 # binaries record their arguments, so no transaction is ever broadcast
-# by these tests.
+# by these tests. Every fake JSON response is pretty-printed across
+# multiple lines, the shape real pocketd uses for query output, so the
+# suite certifies whole-document parsing and never single-line JSON.
 #
 # Run from the repo root:
 #   bash tests/test_scripts.sh
@@ -19,6 +21,9 @@ export FAKE_EXISTING_OWNER=""
 cat > "$WORK_DIR/pocketd" <<'FAKEEOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_LOG"
+emit_json() {
+  python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read()), indent=2))'
+}
 SHOW_ID=""
 PREV_ARG=""
 for ARG in "$@"; do
@@ -46,14 +51,14 @@ case "$*" in
         echo '{"service":'
         ;;
       missing-owner)
-        printf '{"service":{"id":"%s","name":"Text Fingerprint"}}\n' "$SHOW_ID"
+        printf '{"service":{"id":"%s","name":"Text Fingerprint"}}\n' "$SHOW_ID" | emit_json
         ;;
       missing-id)
-        printf '{"service":{"owner_address":"%s"}}\n' "$FAKE_OWNER"
+        printf '{"service":{"owner_address":"%s"}}\n' "$FAKE_OWNER" | emit_json
         ;;
       wrong-id)
         printf '{"service":{"id":"someone-elses-service","owner_address":"%s"}}\n' \
-          "$FAKE_OWNER"
+          "$FAKE_OWNER" | emit_json
         ;;
       garbage-success)
         echo "not json at all"
@@ -115,6 +120,24 @@ case "$*" in
         echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
         exit 2
         ;;
+      notfound-crlf)
+        printf 'rpc error: code = NotFound desc = service ID not found: "%s"\r\n' "$SHOW_ID" >&2
+        exit 1
+        ;;
+      duplicate-owner)
+        printf '%s\n' '{' '  "service": {' \
+          "    \"id\": \"$SHOW_ID\"," \
+          '    "name": "Text Fingerprint",' \
+          '    "compute_units_per_relay": "500",' \
+          '    "owner_address": "pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc",' \
+          "    \"owner_address\": \"$FAKE_OWNER\"" \
+          '  }' '}'
+        ;;
+      stderr-success)
+        printf '{"service":{"id":"%s","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
+          "$SHOW_ID" "$FAKE_OWNER" | emit_json
+        echo "warning: cache is stale" >&2
+        ;;
       notfound-no-final-newline)
         printf 'rpc error: code = NotFound desc = service ID not found: "%s"' "$SHOW_ID" >&2
         exit 1
@@ -122,7 +145,7 @@ case "$*" in
       *)
         if [ -n "$FAKE_EXISTING_OWNER" ]; then
           printf '{"service":{"id":"%s","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"%s"}}\n' \
-            "$SHOW_ID" "$FAKE_EXISTING_OWNER"
+            "$SHOW_ID" "$FAKE_EXISTING_OWNER" | emit_json
         else
           echo "rpc error: code = NotFound desc = service ID not found: \"$SHOW_ID\"" >&2
           exit 1
@@ -133,85 +156,115 @@ case "$*" in
   *"query service params"*)
     case "${FAKE_PARAMS_MODE:-}" in
       malformed)
-        echo '{"params":{}}'
+        echo '{"params":{}}' | emit_json
         ;;
       garbage)
         echo "not json at all"
         ;;
       bad-amount)
-        echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"lots"}}}'
+        echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"lots"}}}' | emit_json
+        ;;
+      duplicate-fee-amount)
+        printf '%s\n' '{' '  "params": {' '    "add_service_fee": {' \
+          '      "denom": "upokt",' '      "amount": "5",' \
+          '      "amount": "1000000000"' '    }' '  }' '}'
+        ;;
+      stderr-success)
+        echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"1000000000"}}}' | emit_json
+        echo "warning: cache is stale" >&2
         ;;
       *)
-        echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"1000000000"}}}'
+        echo '{"params":{"add_service_fee":{"denom":"upokt","amount":"1000000000"}}}' | emit_json
         ;;
     esac
     ;;
   *"query bank balances"*)
     case "${FAKE_BALANCE_MODE:-}" in
       malformed)
-        echo '{"balances":{},"pagination":{"total":"0"}}'
+        echo '{"balances":{},"pagination":{"total":"0"}}' | emit_json
         ;;
       garbage)
         echo "not json at all"
         ;;
       bad-amount)
-        echo '{"balances":[{"denom":"upokt","amount":"lots"}],"pagination":{"total":"1"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"lots"}],"pagination":{"total":"1"}}' | emit_json
         ;;
       duplicate-upokt)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"upokt","amount":"5"}],"pagination":{"total":"2"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"upokt","amount":"5"}],"pagination":{"total":"2"}}' | emit_json
         ;;
       paginated)
         case "$*" in
           *"--page-key="*)
-            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}'
+            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}' | emit_json
             ;;
           *)
-            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}'
+            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}' | emit_json
             ;;
         esac
         ;;
       malformed-next-key)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":42,"total":"1"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":42,"total":"1"}}' | emit_json
         ;;
       whitespace-next-key)
-        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page 2","total":"2"}}'
+        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page 2","total":"2"}}' | emit_json
         ;;
       invalid-base64-next-key)
-        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page2","total":"2"}}'
+        echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"page2","total":"2"}}' | emit_json
         ;;
       missing-pagination)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}]}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}]}' | emit_json
         ;;
       missing-total)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":""}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":""}}' | emit_json
         ;;
       total-mismatch)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"2"}}' | emit_json
         ;;
       total-exceeded)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"umact","amount":"7"}],"pagination":{"next_key":"","total":"1"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"},{"denom":"umact","amount":"7"}],"pagination":{"next_key":"","total":"1"}}' | emit_json
         ;;
       total-changes)
         case "$*" in
           *"--page-key="*)
-            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"3"}}'
+            echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":"3"}}' | emit_json
             ;;
           *)
-            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}'
+            echo '{"balances":[{"denom":"umact","amount":"7"}],"pagination":{"next_key":"cGFnZTI=","total":"2"}}' | emit_json
             ;;
         esac
         ;;
+      duplicate-total)
+        printf '%s\n' '{' '  "balances": [' '    {' \
+          '      "denom": "upokt",' '      "amount": "2000000000"' \
+          '    }' '  ],' '  "pagination": {' \
+          '    "next_key": "",' '    "total": "2",' \
+          '    "total": "1"' '  }' '}'
+        ;;
+      duplicate-amount)
+        printf '%s\n' '{' '  "balances": [' '    {' \
+          '      "denom": "upokt",' '      "amount": "5",' \
+          '      "amount": "2000000000"' '    }' '  ],' \
+          '  "pagination": {' '    "next_key": "",' \
+          '    "total": "1"' '  }' '}'
+        ;;
+      stderr-success)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"total":"1"}}' | emit_json
+        echo "warning: cache is stale" >&2
+        ;;
+      huge-numeric-total)
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"","total":1234567890123456789}}' | emit_json
+        ;;
       next-key-after-total)
-        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"cGFnZTI=","total":"1"}}'
+        echo '{"balances":[{"denom":"upokt","amount":"2000000000"}],"pagination":{"next_key":"cGFnZTI=","total":"1"}}' | emit_json
         ;;
       *)
         printf '{"balances":[{"denom":"upokt","amount":"%s"}],"pagination":{"total":"1"}}\n' \
-          "${FAKE_BALANCE_UPOKT:-2000000000}"
+          "${FAKE_BALANCE_UPOKT:-2000000000}" | emit_json
         ;;
     esac
     ;;
   *"tx service add-service"*"--generate-only"*)
-    echo '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"fake"}]}}'
+    echo '{"body":{"messages":[{"@type":"/pocket.service.MsgAddService","service_id":"fake"}]}}' | emit_json
     ;;
   *"tx service add-service"*)
     case "${FAKE_BROADCAST_MODE:-}" in
@@ -219,26 +272,35 @@ case "$*" in
         echo 'not json at all'
         ;;
       no-txhash)
-        echo '{"height":"0","code":0}'
+        echo '{"height":"0","code":0}' | emit_json
         ;;
       lowercase-txhash)
-        echo '{"height":"0","txhash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","code":0}'
+        echo '{"height":"0","txhash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","code":0}' | emit_json
         ;;
       short-txhash)
-        echo '{"height":"0","txhash":"ABC123","code":0}'
+        echo '{"height":"0","txhash":"ABC123","code":0}' | emit_json
         ;;
       nonhex-txhash)
-        echo '{"height":"0","txhash":"GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","code":0}'
+        echo '{"height":"0","txhash":"GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","code":0}' | emit_json
         ;;
       numeric-txhash)
-        echo '{"height":"0","txhash":42,"code":0}'
+        echo '{"height":"0","txhash":42,"code":0}' | emit_json
+        ;;
+      duplicate-txhash)
+        printf '%s\n' '{' '  "height": "0",' \
+          '  "txhash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",' \
+          '  "txhash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",' \
+          '  "code": 0' '}'
+        ;;
+      nonzero-code)
+        echo '{"height":"0","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":7,"raw_log":"check failed"}' | emit_json
         ;;
       fail)
         echo "rpc error: code = Unavailable desc = connection refused" >&2
         exit 1
         ;;
       *)
-        echo '{"height":"0","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}'
+        echo '{"height":"0","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}' | emit_json
         ;;
     esac
     ;;
@@ -250,14 +312,15 @@ case "$*" in
       COUNT=$((COUNT + 1))
       printf '%s' "$COUNT" > "$COUNT_FILE"
       if [ "$COUNT" -lt 3 ]; then
-        echo '{"height":'
+        echo '{"height":' | emit_json
       else
-        echo '{"height":"123","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}'
+        echo '{"height":"123","txhash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","code":0}' | emit_json
       fi
     else
       FAKE_TX_MODE="${FAKE_TX_MODE:-ok}" python3 -c '
 import json
 import os
+import sys
 
 mode = os.environ["FAKE_TX_MODE"]
 txhash = "A" * 64
@@ -304,9 +367,35 @@ elif mode == "mismatched-txhash":
     doc["txhash"] = "B" * 64
 elif mode == "missing-txhash":
     doc.pop("txhash")
+elif mode == "duplicate-code":
+    print(chr(10).join([
+        "{",
+        "  \"height\": \"123\",",
+        "  \"txhash\": \"" + txhash + "\",",
+        "  \"code\": 1,",
+        "  \"code\": 0",
+        "}",
+    ]))
+    raise SystemExit(0)
+elif mode == "duplicate-height":
+    print(chr(10).join([
+        "{",
+        "  \"height\": \"0\",",
+        "  \"height\": \"123\",",
+        "  \"txhash\": \"" + txhash + "\",",
+        "  \"code\": 0",
+        "}",
+    ]))
+    raise SystemExit(0)
+elif mode == "huge-numeric-height":
+    doc["height"] = 1234567890123456789
+elif mode == "huge-string-height":
+    doc["height"] = "1234567890123456789"
+elif mode == "stderr-success":
+    print("warning: cache is stale", file=sys.stderr)
 else:
     raise SystemExit(f"unknown FAKE_TX_MODE {mode}")
-print(json.dumps(doc))
+print(json.dumps(doc, indent=2))
 '
     fi
     ;;
@@ -353,15 +442,15 @@ claim = os.environ.get(
 
 def card(apis):
     return base64.b64encode(
-        json.dumps({"apis": apis}).encode("utf-8")
+        json.dumps({"apis": apis}, indent=2).encode("utf-8")
     ).decode("ascii")
 
 
 if mode == "top-malformed":
-    print(json.dumps({"service": {}}))
+    print(json.dumps({"service": {}}, indent=2))
     sys.exit(0)
 if mode == "missing-pagination":
-    print(json.dumps({"service": []}))
+    print(json.dumps({"service": []}, indent=2))
     sys.exit(0)
 if mode == "missing-total":
     print(
@@ -369,7 +458,8 @@ if mode == "missing-total":
             {
                 "service": [],
                 "pagination": {"next_key": ""},
-            }
+            },
+            indent=2,
         )
     )
     sys.exit(0)
@@ -379,7 +469,32 @@ if mode == "bad-total":
             {
                 "service": [],
                 "pagination": {"total": "lots", "next_key": ""},
-            }
+            },
+            indent=2,
+        )
+    )
+    sys.exit(0)
+if mode == "duplicate-total":
+    print(
+        "{\n"
+        '  "service": [],\n'
+        '  "pagination": {\n'
+        '    "next_key": "",\n'
+        '    "total": "5",\n'
+        '    "total": "0"\n'
+        "  }\n"
+        "}"
+    )
+    sys.exit(0)
+if mode == "stderr-success":
+    print("warning: cache is stale", file=sys.stderr)
+    print(
+        json.dumps(
+            {
+                "service": [],
+                "pagination": {"total": "0", "next_key": ""},
+            },
+            indent=2,
         )
     )
     sys.exit(0)
@@ -390,7 +505,7 @@ if mode == "apis-missing":
             "id": "svc-b",
             "metadata": {
                 "card": base64.b64encode(
-                    json.dumps({"schema": "x"}).encode("utf-8")
+                    json.dumps({"schema": "x"}, indent=2).encode("utf-8")
                 ).decode("ascii")
             },
         },
@@ -431,7 +546,8 @@ print(
         {
             "service": page,
             "pagination": {"total": str(total), "next_key": next_key},
-        }
+        },
+        indent=2,
     )
 )
 FAKEEOF
@@ -1223,7 +1339,7 @@ for BROADCAST_MODE in malformed no-txhash lowercase-txhash \
 done
 rm -f "$FAKE_LOG.txcount"
 NETWORK_ARG=beta run_register env FAKE_TX_MODE=malformed-then-ok \
-  >"$WORK_DIR/exit.txt"
+  TX_POLL_INTERVAL_SECONDS=0 >"$WORK_DIR/exit.txt"
 check "malformed query-tx output retried to commitment" \
   0 "$(cat "$WORK_DIR/exit.txt")"
 rm -f "$FAKE_LOG.txcount"
@@ -1268,12 +1384,31 @@ cat > "$WORK_DIR/pocketd-verify" <<'FAKEEOF'
 #!/usr/bin/env bash
 case "$*" in
   *"query service show-service"*)
-    printf '{"service":{"id":"text-fingerprint-v1","name":"Text Fingerprint","compute_units_per_relay":"%s","owner_address":"%s"}}\n' \
-      "${FAKE_VERIFY_UNITS:-500}" \
-      "${FAKE_VERIFY_OWNER:-pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2}"
+    if [ "${FAKE_VERIFY_MODE:-}" = "duplicate-owner" ]; then
+      printf '%s\n' '{' '  "service": {' \
+        '    "id": "text-fingerprint-v1",' \
+        '    "name": "Text Fingerprint",' \
+        '    "compute_units_per_relay": "500",' \
+        '    "owner_address": "pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc",' \
+        '    "owner_address": "pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"' \
+        '  }' '}'
+    else
+      printf '%s\n' '{' '  "service": {' \
+        '    "id": "text-fingerprint-v1",' \
+        '    "name": "Text Fingerprint",' \
+        "    \"compute_units_per_relay\": \"${FAKE_VERIFY_UNITS:-500}\", " \
+        "    \"owner_address\": \"${FAKE_VERIFY_OWNER:-pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2}\"" \
+        '  }' '}'
+      if [ "${FAKE_VERIFY_MODE:-}" = "show-stderr" ]; then
+        echo "warning: cache is stale" >&2
+      fi
+    fi
     ;;
   *"query service card"*)
     cat examples/card.json
+    if [ "${FAKE_VERIFY_MODE:-}" = "card-stderr" ]; then
+      echo "warning: cache is stale" >&2
+    fi
     ;;
   *)
     echo "fake pocketd: unhandled arguments: $*" >&2
@@ -1440,6 +1575,284 @@ check_output_contains "deploy grep error is named as a check failure" \
   "placeholder check failed with grep exit 2"
 check_output_not_contains "deploy grep error never passes" \
   "no placeholders left"
+
+# 36. Fifth-audit regressions. Real pocketd pretty-prints query JSON
+#     across many lines. The fake does the same for every response, so
+#     a passing registration here certifies whole-document parsing.
+#     First prove the fake shape itself is multi-line.
+FAKE_BALANCE_LINES="$("$POCKETD_BIN" query bank balances \
+  "$FAKE_OWNER" --network=beta -o json | wc -l | tr -d ' ')"
+if [ "$FAKE_BALANCE_LINES" -gt 1 ]; then
+  echo "ok: fake pocketd balance output is pretty-printed multi-line JSON"
+else
+  echo "FAIL: fake pocketd balance output collapsed to one line"
+  FAILURES=$((FAILURES + 1))
+fi
+NETWORK_ARG=beta run_register env >"$WORK_DIR/exit.txt"
+check "pretty-printed balance registration succeeds" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+check_output_contains "pretty balance announced before broadcast" \
+  "signer balance 2000000000 upokt"
+NETWORK_ARG=beta run_register env DRY_RUN=1 FAKE_BALANCE_MODE=paginated \
+  >"$WORK_DIR/exit.txt"
+check "pretty-printed paginated balance dry run succeeds" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "pretty paginated dry run broadcast nothing"
+rm -f build/unsigned-tx.json
+
+# Duplicate JSON keys fail closed on every surface. The second value is
+# the one a lenient parser would keep, and it is the passing value, so
+# only strict duplicate rejection refuses these.
+NETWORK_ARG=beta run_register env FAKE_SHOW_MODE=duplicate-owner \
+  >"$WORK_DIR/exit.txt"
+check "duplicate show-service owner refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "duplicate show-service owner broadcast nothing"
+check_output_not_contains "duplicate owner does not announce a free ID" \
+  "service ID text-fingerprint-test-reader is free on"
+for BALANCE_MODE in duplicate-total duplicate-amount huge-numeric-total; do
+  NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE="$BALANCE_MODE" \
+    >"$WORK_DIR/exit.txt"
+  check "balance $BALANCE_MODE refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_no_broadcast "balance $BALANCE_MODE broadcast nothing"
+done
+NETWORK_ARG=beta run_register env FAKE_PARAMS_MODE=duplicate-fee-amount \
+  >"$WORK_DIR/exit.txt"
+check "duplicate add_service_fee amount refused" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "duplicate fee amount broadcast nothing"
+NETWORK_ARG=beta run_register env FAKE_BROADCAST_MODE=duplicate-txhash \
+  >"$WORK_DIR/exit.txt"
+check "duplicate broadcast txhash refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_output_contains "duplicate txhash warns against blind retry" \
+  "Do not broadcast again blindly"
+if grep -q "query tx" "$FAKE_LOG"; then
+  echo "FAIL: duplicate broadcast txhash still polled query tx"
+  FAILURES=$((FAILURES + 1))
+else
+  echo "ok: duplicate broadcast txhash never polled query tx"
+fi
+for TX_MODE in duplicate-code duplicate-height huge-numeric-height \
+  huge-string-height stderr-success; do
+  NETWORK_ARG=beta run_register env FAKE_TX_MODE="$TX_MODE" \
+    TX_POLL_ATTEMPTS=2 TX_POLL_INTERVAL_SECONDS=0 \
+    >"$WORK_DIR/exit.txt"
+  check "query tx $TX_MODE never commits" 1 "$(cat "$WORK_DIR/exit.txt")"
+  check_output_not_contains "query tx $TX_MODE prints no commitment" \
+    "committed: code 0"
+done
+for API_MODE in duplicate-total stderr-success; do
+  FAKE_API_MODE="$API_MODE" \
+  python3 examples/check-api-name.py text-fingerprint-test-reader-api \
+    --network beta --page-limit 2 \
+    --pocketd "$WORK_DIR/pocketd-pages" >"$WORK_DIR/out.txt" 2>&1
+  check "check-api-name $API_MODE exits 2" 2 $?
+  check_output_not_contains "check-api-name $API_MODE never reports free" \
+    "is free to claim"
+done
+FAKE_VERIFY_MODE=duplicate-owner \
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify duplicate owner fails" 1 $?
+check_output_not_contains "verify duplicate owner never reaches PASS" \
+  "PASS: backend"
+
+# Stderr on a successful pocketd query fails closed everywhere.
+NETWORK_ARG=beta run_register env FAKE_PARAMS_MODE=stderr-success \
+  >"$WORK_DIR/exit.txt"
+check "params stderr on success refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "params stderr broadcast nothing"
+NETWORK_ARG=beta run_register env FAKE_BALANCE_MODE=stderr-success \
+  >"$WORK_DIR/exit.txt"
+check "balance stderr on success refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "balance stderr broadcast nothing"
+for VERIFY_MODE in show-stderr card-stderr; do
+  FAKE_VERIFY_MODE="$VERIFY_MODE" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify $VERIFY_MODE fails" 1 $?
+  check_output_not_contains "verify $VERIFY_MODE never reaches PASS" \
+    "PASS: backend"
+done
+
+# A CRLF-terminated NotFound line is refused, never read as free.
+NETWORK_ARG=beta run_register env FAKE_SHOW_MODE=notfound-crlf \
+  >"$WORK_DIR/exit.txt"
+check "CRLF NotFound refused" 1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_broadcast "CRLF NotFound broadcast nothing"
+check_output_not_contains "CRLF NotFound does not announce a free ID" \
+  "service ID text-fingerprint-test-reader is free on"
+
+# Broadcast code is ignored; query tx is the sole commitment authority.
+NETWORK_ARG=beta run_register env FAKE_BROADCAST_MODE=nonzero-code \
+  >"$WORK_DIR/exit.txt"
+check "nonzero broadcast code commits only through query tx" \
+  0 "$(cat "$WORK_DIR/exit.txt")"
+check_output_contains "query tx commitment printed" "committed: code 0"
+
+# verify.sh preflight parity with register.sh.
+POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh extra \
+  >"$WORK_DIR/out.txt" 2>&1
+check "verify extra CLI argument refused" 1 $?
+check_output_contains "verify extra argument named" \
+  "verify.sh takes no arguments"
+for EMPTY_VAR in SERVICE_ID SERVICE_NAME EXPECTED_OWNER COMPUTE_UNITS \
+  NETWORK PORT CARD_FILE POCKETD_BIN POCKETD_NODE \
+  POCKETD_TIMEOUT_SECONDS; do
+  env POCKETD_BIN="$WORK_DIR/pocketd-verify" "$EMPTY_VAR=" \
+    ./examples/verify.sh >"$WORK_DIR/out.txt" 2>&1
+  check "verify set-but-empty $EMPTY_VAR refused" 1 $?
+  check_output_contains "verify set-but-empty $EMPTY_VAR named" \
+    "$EMPTY_VAR is set but empty"
+done
+for BAD_UNITS in 0 1048577 99999999999999999999999; do
+  COMPUTE_UNITS="$BAD_UNITS" \
+  POCKETD_BIN="$WORK_DIR/pocketd-verify" ./examples/verify.sh \
+    >"$WORK_DIR/out.txt" 2>&1
+  check "verify COMPUTE_UNITS=$BAD_UNITS refused" 1 $?
+  check_output_contains "verify COMPUTE_UNITS=$BAD_UNITS range named" \
+    "COMPUTE_UNITS must be an integer from 1 to 1048576"
+done
+
+# Cross-tool rule alignment: one API name length, one placeholder rule
+# set, including case variants and URL path content.
+LONG_API_65="$(printf '%65s' '' | tr ' ' 'a')"
+python3 examples/make-card.py \
+  --service-id text-fingerprint-test-reader \
+  --api-name "$LONG_API_65" \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url "$GOOD_SPEC" \
+  --operator-docs-url "$GOOD_OPERATOR" \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+check "make-card refuses 65 character API name" 2 $?
+FAKE_API_MODE=pages FAKE_CLAIM_API=someone-else-api \
+python3 examples/check-api-name.py "$LONG_API_65" \
+  --network beta --pocketd "$WORK_DIR/pocketd-pages" \
+  >"$WORK_DIR/out.txt" 2>&1
+check "check-api-name refuses 65 character API name" 2 $?
+check_output_not_contains "check-api-name overlong name never free" \
+  "is free to claim"
+FAKE_API_MODE=pages FAKE_CLAIM_API=someone-else-api \
+python3 examples/check-api-name.py \
+  text-fingerprint-your-unique-suffix-api \
+  --network beta --pocketd "$WORK_DIR/pocketd-pages" \
+  >"$WORK_DIR/out.txt" 2>&1
+check "check-api-name refuses placeholder API name" 2 $?
+check_output_not_contains "check-api-name placeholder name never free" \
+  "is free to claim"
+python3 examples/make-card.py \
+  --service-id text-fingerprint-Your-Unique-Suffix \
+  --api-name text-fingerprint-test-reader-api \
+  --docs-url https://docs.fingerprint-docs.dev/docs \
+  --spec-url "$GOOD_SPEC" \
+  --operator-docs-url "$GOOD_OPERATOR" \
+  --force --output "$WORK_DIR/bad-card.json" >"$WORK_DIR/out.txt" 2>&1
+check "make-card refuses mixed-case placeholder service ID" 2 $?
+NETWORK_ARG=beta run_register env \
+  SERVICE_ID=text-fingerprint-Your-Unique-Suffix \
+  >"$WORK_DIR/exit.txt"
+check "register refuses mixed-case placeholder service ID" \
+  1 "$(cat "$WORK_DIR/exit.txt")"
+check_no_pocketd_call \
+  "mixed-case placeholder refused before any pocketd call"
+for PLACEHOLDER_URL in \
+  "https://docs.fingerprint-docs.dev/replace-with-your-text" \
+  "https://docs.fingerprint-docs.dev/example.org/docs" \
+  "https://docs.fingerprint-docs.dev/your-domain.com/docs" \
+  "https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs" \
+  "https://docs.fingerprint-docs.dev/docs?next=replace-with-yours"; do
+  check "make-card refuses placeholder in URL path $PLACEHOLDER_URL" 2 \
+    "$(make_card_exit "$PLACEHOLDER_URL" "$GOOD_SPEC" \
+      "$GOOD_OPERATOR" "2026-12-11")"
+  check "make-card refuses placeholder in spec URL $PLACEHOLDER_URL" 2 \
+    "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" \
+      "$PLACEHOLDER_URL" "$GOOD_OPERATOR" "2026-12-11")"
+  check "make-card refuses placeholder in operator URL $PLACEHOLDER_URL" 2 \
+    "$(make_card_exit "https://docs.fingerprint-docs.dev/docs" \
+      "$GOOD_SPEC" "$PLACEHOLDER_URL" "2026-12-11")"
+done
+
+# The exact README Part 8 preparation block, pasted without set -e:
+# unset variables refuse and change nothing, localhost refuses and
+# changes nothing, valid variables substitute and pass.
+python3 - "$WORK_DIR/readme-prepare.sh" <<'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+readme = Path("README.md").read_text(encoding="utf-8")
+blocks = re.findall(r"```bash\n(.*?)```", readme, re.DOTALL)
+prepare = [block for block in blocks if "prepare_deploy_files" in block]
+assert len(prepare) == 1, f"found {len(prepare)} preparation blocks"
+Path(sys.argv[1]).write_text(prepare[0], encoding="utf-8")
+PYEOF
+check "README preparation block extracted exactly" 0 $?
+PREPARE_TEST_DIR="$WORK_DIR/prepare-check"
+mkdir -p "$PREPARE_TEST_DIR/examples"
+cp -R examples/deploy "$PREPARE_TEST_DIR/examples/deploy"
+cp "$PREPARE_TEST_DIR/examples/deploy/supplier_stake_config.yaml" \
+  "$WORK_DIR/supplier-stake-before.yaml"
+cp "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example" \
+  "$WORK_DIR/caddyfile-before"
+(
+  cd "$PREPARE_TEST_DIR" || exit 99
+  env -u OWNER_ADDRESS -u OPERATOR_ADDRESS -u SERVICE_ID \
+    -u RELAY_HOSTNAME -u DEPLOY_DIR \
+    bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "README preparation block refuses unset variables" 1 $?
+check_output_contains "preparation refusal names the empty variable" \
+  "is unset or empty"
+check_output_not_contains "preparation refusal prints no success line" \
+  "no placeholders left"
+if cmp -s "$WORK_DIR/supplier-stake-before.yaml" \
+    "$PREPARE_TEST_DIR/examples/deploy/supplier_stake_config.yaml" \
+  && cmp -s "$WORK_DIR/caddyfile-before" \
+    "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example"; then
+  echo "ok: preparation refusal changed no deployment file"
+else
+  echo "FAIL: preparation refusal still changed a deployment file"
+  FAILURES=$((FAILURES + 1))
+fi
+(
+  cd "$PREPARE_TEST_DIR" || exit 99
+  OWNER_ADDRESS="$FAKE_OWNER" \
+  OPERATOR_ADDRESS="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc" \
+  SERVICE_ID=text-fingerprint-reader-example \
+  RELAY_HOSTNAME=localhost \
+  bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "README preparation block refuses localhost" 1 $?
+check_output_not_contains "localhost refusal prints no success line" \
+  "no placeholders left"
+if cmp -s "$WORK_DIR/supplier-stake-before.yaml" \
+    "$PREPARE_TEST_DIR/examples/deploy/supplier_stake_config.yaml" \
+  && cmp -s "$WORK_DIR/caddyfile-before" \
+    "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example"; then
+  echo "ok: localhost refusal changed no deployment file"
+else
+  echo "FAIL: localhost refusal still changed a deployment file"
+  FAILURES=$((FAILURES + 1))
+fi
+(
+  cd "$PREPARE_TEST_DIR" || exit 99
+  OWNER_ADDRESS="$FAKE_OWNER" \
+  OPERATOR_ADDRESS="pokt1zs23v9ccrydpk8qarc0jqgfzyvjz2f38zx47cc" \
+  SERVICE_ID=text-fingerprint-reader-example \
+  RELAY_HOSTNAME=relay.fingerprint-docs.dev \
+  bash --noprofile --norc "$WORK_DIR/readme-prepare.sh"
+) >"$WORK_DIR/out.txt" 2>&1
+check "README preparation block accepts valid variables" 0 $?
+check_output_contains "valid preparation prints no placeholders left" \
+  "no placeholders left"
+if grep -Fq "relay.fingerprint-docs.dev" \
+    "$PREPARE_TEST_DIR/examples/deploy/Caddyfile.example" \
+  && grep -Fq "text-fingerprint-reader-example" \
+    "$PREPARE_TEST_DIR/examples/deploy/relayer.yaml"; then
+  echo "ok: valid preparation substituted hostname and service ID"
+else
+  echo "FAIL: valid preparation did not substitute values"
+  FAILURES=$((FAILURES + 1))
+fi
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES script test(s) failed"

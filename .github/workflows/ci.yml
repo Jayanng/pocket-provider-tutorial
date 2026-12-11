@@ -98,7 +98,7 @@ jobs:
           #!/usr/bin/env bash
           case "$*" in
             *"query service show-service"*)
-              echo '{"service":{"id":"text-fingerprint-v1","name":"Text Fingerprint","compute_units_per_relay":"500","owner_address":"pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"}}'
+              printf '%s\n' '{' '  "service": {' '    "id": "text-fingerprint-v1",' '    "name": "Text Fingerprint",' '    "compute_units_per_relay": "500",' '    "owner_address": "pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"' '  }' '}'
               ;;
             *"query service card"*)
               cat examples/card.json

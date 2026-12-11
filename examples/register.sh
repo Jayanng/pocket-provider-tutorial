@@ -79,12 +79,23 @@
 # show-service exits with status exactly 1, stdout is empty, and stderr
 # consists of exactly the one documented NotFound line naming this
 # service ID, allowing only a final newline: rpc error: code = NotFound
-# desc = service ID not found: "<SERVICE_ID>". It counts as taken only
-# when show-service exits zero with a well formed record for this exact
-# ID and a valid bech32 owner address. Any other outcome, an RPC outage,
-# a timeout, malformed JSON, a missing owner, extra output beside the
+# desc = service ID not found: "<SERVICE_ID>". A CRLF ending is not that
+# shape and is refused. It counts as taken only when show-service exits
+# zero with a well formed record for this exact ID and a valid bech32
+# owner address. Any other outcome, an RPC outage, a timeout, malformed
+# JSON, duplicate JSON keys, a missing owner, extra output beside the
 # NotFound line, or a NotFound for a different ID, aborts before
 # anything is broadcast.
+#
+# Output strictness is uniform for pocketd JSON query calls: stdout is
+# parsed as one whole JSON document, duplicate keys are refused, and a
+# successful query must write nothing to stderr. Pagination metadata is
+# required wherever --page-count-total is requested. Transaction, key,
+# and card-validation calls are not JSON queries and may print prompts
+# or warnings on stderr; any JSON they print is still parsed strictly.
+# The broadcast response is not the commitment authority: only a valid
+# txhash is taken from it, its code and height are ignored, and the
+# query tx result for that exact hash decides commitment.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -238,10 +249,11 @@ case "$SERVICE_ID" in
     exit 1
     ;;
 esac
-case "$SERVICE_ID" in
-  *your-unique-suffix*)
-    echo "Refusing: SERVICE_ID still carries the tutorial placeholder" >&2
-    echo "suffix. Choose your own unique ID." >&2
+SERVICE_ID_LOWER="$(printf '%s' "$SERVICE_ID" | tr '[:upper:]' '[:lower:]')"
+case "$SERVICE_ID_LOWER" in
+  *your-unique-suffix*|*replace-with*|*replace_with*|*pokt1replace*)
+    echo "Refusing: SERVICE_ID still carries a tutorial placeholder." >&2
+    echo "Choose your own unique ID." >&2
     exit 1
     ;;
 esac
@@ -261,9 +273,9 @@ if [ "${#API_NAME}" -gt 64 ]; then
   exit 1
 fi
 case "$API_NAME" in
-  *your-unique-suffix*)
-    echo "Refusing: API_NAME still carries the tutorial placeholder" >&2
-    echo "suffix. Choose your own unique API name." >&2
+  *your-unique-suffix*|*replace-with*|*pokt1replace*)
+    echo "Refusing: API_NAME still carries a tutorial placeholder." >&2
+    echo "Choose your own unique API name." >&2
     exit 1
     ;;
 esac
@@ -452,12 +464,21 @@ if len(raw) >= 4096 and not allow_large:
         "Audit limit. Shorten it, or set ALLOW_LARGE_CARD=1 to "
         "register it anyway"
     )
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
     text = raw.decode("utf-8")
-    card = json.loads(text)
-except (UnicodeDecodeError, ValueError):
-    print("Refusing: card file is not valid UTF-8 JSON. Nothing was "
-          "broadcast.", file=sys.stderr)
+    card = json.loads(text, object_pairs_hook=strict_object)
+except (UnicodeDecodeError, ValueError) as exc:
+    print(f"Refusing: card file is not strict UTF-8 JSON ({exc}). "
+          "Nothing was broadcast.", file=sys.stderr)
     raise SystemExit(1)
 
 # Unreplaced placeholders must never reach a permanent registration.
@@ -689,9 +710,16 @@ import re
 import sys
 
 status = int(sys.argv[1])
-with open(sys.argv[2], encoding="utf-8", errors="replace") as handle:
+# newline="" disables universal-newline translation, so a CRLF
+# terminated NotFound line stays CRLF and is refused below instead
+# of being silently normalised into the documented LF shape.
+with open(
+    sys.argv[2], encoding="utf-8", errors="replace", newline=""
+) as handle:
     stdout = handle.read()
-with open(sys.argv[3], encoding="utf-8", errors="replace") as handle:
+with open(
+    sys.argv[3], encoding="utf-8", errors="replace", newline=""
+) as handle:
     stderr = handle.read()
 service_id = sys.argv[4]
 network = sys.argv[5]
@@ -780,10 +808,19 @@ def valid_pokt_address(address):
     ) == 0
 
 
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
-    record = json.loads(stdout)
-except ValueError:
-    refuse("show-service exited 0 but returned malformed JSON")
+    record = json.loads(stdout, object_pairs_hook=strict_object)
+except ValueError as exc:
+    refuse(f"show-service exited 0 but returned malformed JSON ({exc})")
 if not isinstance(record, dict) or not isinstance(record.get("service"), dict):
     refuse("show-service exited 0 but returned an unexpected record shape")
 service = record["service"]
@@ -802,8 +839,10 @@ name = service.get("name")
 if not isinstance(name, str) or not name:
     refuse("show-service record has no name")
 units = service.get("compute_units_per_relay")
-if not isinstance(units, str) or not re.fullmatch(
-    r"0|[1-9][0-9]*", units or ""
+if (
+    not isinstance(units, str)
+    or len(units) > 7
+    or not re.fullmatch(r"0|[1-9][0-9]*", units or "")
 ):
     refuse("show-service record has no well formed compute units")
 metadata = service.get("metadata")
@@ -818,9 +857,26 @@ print(json.dumps({
     "card_b64": card_b64 or "",
 }))
 PYEOF
-SHOW_STATE="$(python3 -I -c \
-  'import json,sys; print(json.load(open(sys.argv[1]))["state"])' \
-  "$SHOW_RESULT_FILE")"
+read_show_field() {
+  python3 -I - "$SHOW_RESULT_FILE" "$1" <<'PYEOF'
+import json
+import sys
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    print(json.load(handle, object_pairs_hook=strict_object)[sys.argv[2]])
+PYEOF
+}
+SHOW_STATE="$(read_show_field state)"
 
 IS_UPDATE=0
 case "$SHOW_STATE" in
@@ -833,9 +889,7 @@ case "$SHOW_STATE" in
     trap - EXIT
     ;;
   existing)
-    OWNER_ADDRESS="$(python3 -I -c \
-      'import json,sys; print(json.load(open(sys.argv[1]))["owner"])' \
-      "$SHOW_RESULT_FILE")"
+    OWNER_ADDRESS="$(read_show_field owner)"
     if [ "${ALLOW_UPDATE:-}" != "1" ]; then
       echo "Refusing: $SERVICE_ID already exists on $NETWORK, owned by" >&2
       echo "$OWNER_ADDRESS. Choose a unique ID, or set ALLOW_UPDATE=1 to" >&2
@@ -859,7 +913,17 @@ import json
 import sys
 from pathlib import Path
 
-existing = json.load(open(sys.argv[1], encoding="utf-8"))
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    existing = json.load(handle, object_pairs_hook=strict_object)
 new_name, new_units = sys.argv[2], sys.argv[3]
 new_card = Path(sys.argv[4]).read_bytes()
 print("update comparison, existing -> new:")
@@ -932,16 +996,28 @@ esac
 # broadcast pays the add_service_fee. An owner update and a dry run
 # require only the documented 1 POKT gas buffer. Malformed params or
 # balance output fails closed.
+QUERY_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-query-err.XXXXXX")"
+BALANCE_PAGES_FILE="$(mktemp "${TMPDIR:-/tmp}/register-balances.XXXXXX")"
+cleanup_balance_files() {
+  rm -f "$QUERY_ERR_FILE" "$BALANCE_PAGES_FILE"
+}
+trap cleanup_balance_files EXIT
 if ! PARAMS_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
-  "$POCKETD_BIN" query service params "$@" -o json)"; then
+  "$POCKETD_BIN" query service params "$@" -o json \
+  2>"$QUERY_ERR_FILE")"; then
+  cat "$QUERY_ERR_FILE" >&2
   echo "Refusing: could not query service params on $NETWORK." >&2
   echo "Nothing was broadcast." >&2
   exit 1
 fi
+if [ -s "$QUERY_ERR_FILE" ]; then
+  cat "$QUERY_ERR_FILE" >&2
+  echo "Refusing: service params query exited 0 but also wrote to" >&2
+  echo "stderr. Nothing was broadcast." >&2
+  exit 1
+fi
 # Page through every balance page. A next_key that is never followed
 # could hide the upokt balance, and a repeated next_key must not loop.
-BALANCE_PAGES_FILE="$(mktemp "${TMPDIR:-/tmp}/register-balances.XXXXXX")"
-trap 'rm -f "$BALANCE_PAGES_FILE"' EXIT
 PAGE_KEY=""
 SEEN_PAGE_KEYS=" "
 PAGE_COUNT=0
@@ -958,7 +1034,8 @@ while :; do
     if ! BALANCE_PAGE_JSON="$(run_with_timeout \
       "$POCKETD_TIMEOUT_SECONDS" "$POCKETD_BIN" query bank balances \
       "$SIGNER_ADDRESS" "$@" --page-limit=1000 --page-count-total \
-      --page-key="$PAGE_KEY" -o json)"; then
+      --page-key="$PAGE_KEY" -o json 2>"$QUERY_ERR_FILE")"; then
+      cat "$QUERY_ERR_FILE" >&2
       echo "Refusing: could not query the signer balance on $NETWORK." >&2
       echo "Nothing was broadcast." >&2
       exit 1
@@ -967,13 +1044,29 @@ while :; do
     if ! BALANCE_PAGE_JSON="$(run_with_timeout \
       "$POCKETD_TIMEOUT_SECONDS" "$POCKETD_BIN" query bank balances \
       "$SIGNER_ADDRESS" "$@" --page-limit=1000 --page-count-total \
-      -o json)"; then
+      -o json 2>"$QUERY_ERR_FILE")"; then
+      cat "$QUERY_ERR_FILE" >&2
       echo "Refusing: could not query the signer balance on $NETWORK." >&2
       echo "Nothing was broadcast." >&2
       exit 1
     fi
   fi
-  printf '%s\n' "$BALANCE_PAGE_JSON" >> "$BALANCE_PAGES_FILE"
+  if [ -s "$QUERY_ERR_FILE" ]; then
+    cat "$QUERY_ERR_FILE" >&2
+    echo "Refusing: bank balances query exited 0 but also wrote to" >&2
+    echo "stderr. Nothing was broadcast." >&2
+    exit 1
+  fi
+  # Real pocketd pretty-prints this JSON across many lines. Store each
+  # page as one JSON-encoded string per line, so page boundaries stay
+  # unambiguous however the document itself is formatted. The final
+  # parser decodes the string, then parses the whole document.
+  printf '%s' "$BALANCE_PAGE_JSON" | python3 -I -c '
+import json
+import sys
+
+print(json.dumps(sys.stdin.read()))
+' >> "$BALANCE_PAGES_FILE"
   # --page-count-total was requested, so every page must carry a
   # pagination object with a valid total. The next_key, when present
   # and non-empty, must be canonical base64 with no whitespace or
@@ -995,10 +1088,19 @@ def refuse(reason):
     raise SystemExit(1)
 
 
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
-    doc = json.load(sys.stdin)
-except ValueError:
-    refuse("bank balances query returned malformed JSON")
+    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
+except ValueError as exc:
+    refuse(f"bank balances query returned malformed JSON ({exc})")
 if not isinstance(doc, dict):
     refuse("bank balances output is not a JSON object")
 balances = doc.get("balances")
@@ -1019,6 +1121,8 @@ raw_total = pagination["total"]
 if isinstance(raw_total, bool):
     refuse(f"bank balances pagination total is not numeric: {raw_total!r}")
 if isinstance(raw_total, int):
+    if len(str(abs(raw_total))) > 18:
+        refuse("bank balances pagination total has too many digits")
     total = raw_total
 elif isinstance(raw_total, str) and re.fullmatch(
     r"0|[1-9][0-9]*", raw_total
@@ -1105,6 +1209,8 @@ FEE_MODE="new"
 if [ "$IS_UPDATE" = "1" ]; then FEE_MODE="update"; fi
 if [ "${DRY_RUN:-}" = "1" ]; then FEE_MODE="dry-run"; fi
 python3 -I - "$NETWORK" "$PARAMS_JSON" "$BALANCE_PAGES_FILE" "$FEE_MODE" <<'PYEOF'
+import base64
+import binascii
 import json
 import re
 import sys
@@ -1122,11 +1228,20 @@ def refuse(reason):
     raise SystemExit(1)
 
 
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 def parse_amount(value, label):
     if isinstance(value, bool):
         refuse(f"unexpected {label} amount {value!r}")
     if isinstance(value, int):
-        if value < 0:
+        if value < 0 or len(str(value)) > 30:
             refuse(f"unexpected {label} amount {value!r}")
         return value
     if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]*", value):
@@ -1137,9 +1252,9 @@ def parse_amount(value, label):
 
 
 try:
-    params_doc = json.loads(sys.argv[2])
-except ValueError:
-    refuse("service params query returned malformed JSON")
+    params_doc = json.loads(sys.argv[2], object_pairs_hook=strict_object)
+except ValueError as exc:
+    refuse(f"service params query returned malformed JSON ({exc})")
 params = params_doc.get("params") if isinstance(params_doc, dict) else None
 fee_doc = params.get("add_service_fee") if isinstance(params, dict) else None
 if not isinstance(fee_doc, dict):
@@ -1161,9 +1276,14 @@ if not page_lines:
 expected_total = None
 for line in page_lines:
     try:
-        balance_doc = json.loads(line)
-    except ValueError:
-        refuse("bank balances query returned malformed JSON")
+        page_text = json.loads(line)
+        if not isinstance(page_text, str):
+            raise ValueError("stored balance page is not a JSON string")
+        balance_doc = json.loads(
+            page_text, object_pairs_hook=strict_object
+        )
+    except ValueError as exc:
+        refuse(f"bank balances query returned malformed JSON ({exc})")
     if not isinstance(balance_doc, dict):
         refuse("bank balances output is not a JSON object")
     page_balances = balance_doc.get("balances")
@@ -1184,6 +1304,8 @@ for line in page_lines:
     if isinstance(raw_total, bool):
         refuse(f"bank balances pagination total is not numeric: {raw_total!r}")
     if isinstance(raw_total, int):
+        if len(str(abs(raw_total))) > 18:
+            refuse("bank balances pagination total has too many digits")
         total = raw_total
     elif isinstance(raw_total, str) and re.fullmatch(
         r"0|[1-9][0-9]*", raw_total
@@ -1207,14 +1329,26 @@ for line in page_lines:
     next_key = pagination.get("next_key")
     if next_key is not None and not isinstance(next_key, str):
         refuse("bank balances next_key is not a string")
-    if isinstance(next_key, str) and any(
-        char.isspace() or ord(char) < 32 or ord(char) == 127
-        for char in next_key
-    ):
-        refuse(
-            "bank balances next_key contains whitespace or control "
-            "characters"
-        )
+    if isinstance(next_key, str) and next_key:
+        if any(
+            char.isspace() or ord(char) < 32 or ord(char) == 127
+            for char in next_key
+        ):
+            refuse(
+                "bank balances next_key contains whitespace or control "
+                "characters"
+            )
+        if len(next_key) > 4096 or len(next_key) % 4 != 0:
+            refuse("bank balances next_key is not canonical base64")
+        try:
+            decoded = base64.b64decode(next_key, validate=True)
+        except (binascii.Error, ValueError):
+            refuse("bank balances next_key is not canonical base64")
+        if (
+            not decoded
+            or base64.b64encode(decoded).decode("ascii") != next_key
+        ):
+            refuse("bank balances next_key is not canonical base64")
     balances.extend(page_balances)
 if expected_total is None or len(balances) != expected_total:
     refuse(
@@ -1266,7 +1400,7 @@ if balance < required:
         "Fund the account and check the balance again"
     )
 PYEOF
-rm -f "$BALANCE_PAGES_FILE"
+cleanup_balance_files
 trap - EXIT
 
 if [ "${DRY_RUN:-}" = "1" ]; then
@@ -1292,17 +1426,44 @@ if [ "${DRY_RUN:-}" = "1" ]; then
 import json
 import sys
 
-tx = json.load(open(sys.argv[1], encoding="utf-8"))
-body = tx.get("body") or {}
-messages = body.get("messages") or []
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        tx = json.load(handle, object_pairs_hook=strict_object)
+except (OSError, ValueError) as exc:
+    print(
+        f"error: unsigned transaction is not strict JSON ({exc})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+if not isinstance(tx, dict):
+    print("error: unsigned transaction is not a JSON object",
+          file=sys.stderr)
+    raise SystemExit(1)
+body = tx.get("body") if isinstance(tx.get("body"), dict) else {}
+messages = body.get("messages") if isinstance(
+    body.get("messages"), list
+) else []
 print(f"unsigned transaction written to {sys.argv[1]}")
 print(f"messages: {len(messages)}")
 for message in messages:
-    print(
-        " ",
-        message.get("@type"),
-        message.get("service_id") or message.get("serviceId"),
-    )
+    if isinstance(message, dict):
+        print(
+            " ",
+            message.get("@type"),
+            message.get("service_id") or message.get("serviceId"),
+        )
+    else:
+        print(" ", repr(message))
 print("review it, then re-run without DRY_RUN=1 to broadcast")
 PYEOF
   exit 0
@@ -1384,13 +1545,26 @@ if [ "$BROADCAST_STATUS" -ne 0 ]; then
   echo "$SERVICE_ID --network=$NETWORK -o json" >&2
   exit 1
 fi
+# Only the txhash is taken from the broadcast response. Its code and
+# height are ignored on purpose: query tx below is the sole commitment
+# authority for that exact hash.
 TXHASH="$(printf '%s' "$BROADCAST_JSON" | python3 -I -c '
 import json
 import re
 import sys
 
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
-    doc = json.load(sys.stdin)
+    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
 except ValueError:
     print("")
     raise SystemExit(0)
@@ -1412,11 +1586,14 @@ if [ -z "$TXHASH" ]; then
 fi
 
 echo "waiting for $TXHASH to commit on $NETWORK"
+TX_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/register-tx-err.XXXXXX")"
+trap 'rm -f "$TX_ERR_FILE"' EXIT
 ATTEMPT=0
 while [ "$ATTEMPT" -lt "$TX_POLL_ATTEMPTS" ]; do
   ATTEMPT=$((ATTEMPT + 1))
   if TX_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
-    "$POCKETD_BIN" query tx "$TXHASH" "$@" -o json 2>/dev/null)"; then
+    "$POCKETD_BIN" query tx "$TXHASH" "$@" -o json \
+    2>"$TX_ERR_FILE")" && [ ! -s "$TX_ERR_FILE" ]; then
     # Malformed query output is retryable inside the bounded window,
     # never a reason to crash or to declare commitment. Commitment
     # requires the exact txhash, a strict integer code, and a strict
@@ -1435,6 +1612,8 @@ def strict_integer(value):
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
+        if len(str(abs(value))) > 18:
+            return None
         return value
     if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]*", value):
         if len(value) > 18:
@@ -1443,8 +1622,17 @@ def strict_integer(value):
     return None
 
 
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
-    doc = json.load(sys.stdin)
+    doc = json.load(sys.stdin, object_pairs_hook=strict_object)
 except ValueError:
     print("retry malformed-json")
     raise SystemExit(0)

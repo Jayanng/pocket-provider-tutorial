@@ -1,7 +1,9 @@
 # HA RelayMiner miner, Mainnet. Nothing to substitute here except, for
-# production,
-# the public Sauron endpoints with a full node you control.
-# Validate: pocket-relay-miner miner validate --config examples/deploy/miner.yaml
+# production, the public Sauron endpoints with a full node you control.
+# Do not validate this file as written on a normal host: the redis
+# hostname and the /keys path name the Compose network and container
+# mount. Follow the README Part 8 preparation steps first, then
+# validate through Compose, which mounts the exact shipped file.
 redis:
   url: "redis://redis:6379"
 pocket_node:

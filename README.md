@@ -113,8 +113,10 @@ letters, digits, hyphens, underscores, and spaces, never starting with a
 hyphen, so a name can never be mistaken for a flag. Compute units: an
 integer from 1 to 1,048,576, no leading zeros. The registration script
 enforces all three before it calls pocketd. The
-API name is a separate claim: no other service card on the same network may
-claim the same `apis[]` name, or the Service Audit fails it. Deriving the
+API name rules: lowercase kebab-case, at most 64 characters, and no
+tutorial placeholder token. It is a separate claim: no other service card
+on the same network may claim the same `apis[]` name, or the Service Audit
+fails it. Deriving the
 API name from your service ID, as above, keeps both unique together. Part 3
 checks both before you fund anything.
 
@@ -391,8 +393,13 @@ an update transaction.
 
 Cost per relay in upokt equals compute units times
 `compute_units_to_tokens_multiplier`, divided by
-`compute_unit_cost_granularity`. Applications pay it from stake, suppliers
-earn it through settlement. Live values on 2026-12-11, evidence 03, 08,
+`compute_unit_cost_granularity`. That quotient can be fractional for
+some compute-unit values. A fractional upokt is an arithmetic
+equivalent for planning, not a payable coin amount: relays are
+aggregated into a claim before settlement, and integer rounding at
+claim level decides the whole upokt actually minted and split, so a
+per-relay fraction is never guaranteed relay by relay. Applications
+pay it from stake, suppliers earn it through settlement. Live values on 2026-12-11, evidence 03, 08,
 and 12:
 
 | Compute units | Beta cost per relay | Mainnet cost per relay |
@@ -431,7 +438,9 @@ Mainnet, a relay costs the application 100 upokt burned. Settlement
 mints 97.5 upokt, split about 77.025 upokt to the supplier, 13.65
 upokt to the block proposer, about 4.3875 upokt to the DAO, and about
 2.4375 upokt to the service owner, before any supplier revenue share
-you configure in the stake. Query them again before you price, because
+you configure in the stake. Those fractional upokt figures are
+arithmetic equivalents before claim aggregation and integer rounding,
+not amounts paid per relay. Query them again before you price, because
 governance can change them:
 
 ```bash
@@ -466,12 +475,30 @@ three card files, and the difference matters:
 
 Generate your card. The docs, spec, and operator-docs URLs must be your
 own published https URLs. `examples/openapi.json` in this repo is the
-machine-readable spec to publish at your spec URL, ideally at a
+machine-readable spec to publish at your spec URL, at a
 version-addressed address that will never be overwritten. Add a `sha256`
-for the spec only once that URL is frozen.
+for the spec only once that URL is frozen. Its schema exactness scope is
+stated in the file: response object shapes are exact, including
+`additionalProperties: false`, the fixed version, and the root endpoint
+list, while deployment-specific values are represented in the safe
+direction only, the configured service ID by its pattern, the configured
+body limit by its allowed range, and parser-level error text as a string
+because that text comes from the Python standard library and can vary by
+Python version.
 
-Publish the three pages first, then generate the card with your real
-URLs in place of the ones shown:
+Publishing the three pages needs no special infrastructure. Any static
+host with a hostname you control works: GitHub Pages, Cloudflare Pages,
+Netlify, a Vercel static deployment, or a plain web server or object
+storage bucket behind your own domain. Put the human docs at a stable
+path such as `https://docs.your-domain.com/text-fingerprint/docs`, the
+operator docs at `https://docs.your-domain.com/text-fingerprint/operators`,
+and the spec at a version-addressed path such as
+`https://docs.your-domain.com/text-fingerprint/openapi/v1.0.0/openapi.json`.
+The version lives in the path, that URL is never overwritten, and a
+changed spec is published at a new version path, for example
+`openapi/v1.0.1/openapi.json`, with the card updated to match. Publish
+the three pages first, then generate the card with your real URLs in
+place of the ones shown:
 
 ```bash
 python3 examples/make-card.py \
@@ -491,8 +518,10 @@ localhost, local, invalid, example, test, onion, and internal top level
 domains and example.com, example.org, example.net, and your-domain.com
 with any subdomain, so the `docs.your-domain.com` URLs above must be
 replaced with your own published pages. It also refuses a malformed
-service ID, a non-kebab-case API name, any service ID or API name still
-containing `your-unique-suffix`, and an invalid `--updated` date or one
+service ID, a non-kebab-case or over-64-character API name, any service
+ID or API name still containing a tutorial placeholder token in any
+letter case, any placeholder token anywhere in a URL including its path
+and query, and an invalid `--updated` date or one
 after the current UTC date. It builds the card by assigning parsed JSON
 fields, so a URL can never inject card fields. It refuses a card of
 4 KiB or more unless you pass `--allow-large-card`, because the Service
@@ -663,14 +692,24 @@ the live fee, with pagination total and page-key shape validated. The
 ID check is fail-closed: the ID counts as free only when show-service
 exits with status exactly 1, stdout is empty, and stderr is exactly the
 one documented NotFound line naming your ID, allowing only a final
-newline, as shown in Part 3. An RPC outage, a timeout, a NotFound for a
-different ID, extra output beside the line, or malformed output aborts
-the script before anything is broadcast. Every pocketd call runs under
-an internal timeout. Then it broadcasts and polls, with a bounded
-window, until the transaction commits. Commitment requires the exact
+newline, as shown in Part 3. A CRLF ending is refused, not normalised.
+An RPC outage, a timeout, a NotFound for a different ID, extra output
+beside the line, or malformed output aborts the script before anything
+is broadcast. Pocketd JSON query output is held to one standard across
+the tutorial tools: stdout is parsed as one whole document however it
+is formatted, duplicate JSON keys are refused, a successful query must
+write nothing to stderr, and pagination metadata is required wherever
+the total was requested. Transaction, key, and card-validation calls
+may print prompts or warnings on stderr, and any JSON they print is
+still parsed strictly. Every pocketd call runs under an internal
+timeout. Then it broadcasts and polls, with a bounded window, until the
+transaction commits. Only the txhash is taken from the broadcast
+response; its code and height are ignored, and `query tx` for that exact
+hash is the sole commitment authority. Commitment requires the exact
 64-character uppercase hex txhash, a strict integer code, and a strict
-integer height greater than zero. Malformed broadcast output and
-malformed query output never crash the script or read as success.
+integer height greater than zero, with numeric and string forms held to
+the same digit limits. Malformed broadcast output and malformed query
+output never crash the script or read as success.
 
 ```bash
 SERVICE_ID="$SERVICE_ID" API_NAME="$API_NAME" KEY="$KEY" \
@@ -792,7 +831,9 @@ sha256sum "$CARD_FILE" onchain-card.json
 
 `--raw` prints the exact stored bytes. Without it, pocketd decodes and
 re-indents the JSON, which proves the content but not the bytes. `cmp`
-silent plus equal SHA-256 hashes is the proof. For the author's service
+silent plus equal SHA-256 hashes is the proof. The downloaded
+`onchain-card.json` is git-ignored, so the proof file cannot be
+committed by accident. For the author's service
 both hashes are
 `9a2bec2b0ad33ae43b6f11abf6c7c242e619daa589aba4dff289bb4980587ee3`,
 evidence 07.
@@ -800,7 +841,10 @@ evidence 07.
 Or run the whole proof as one command, from the repo root. It starts the
 backend on a free port with a clean environment, so inherited rate-limit,
 body-limit, concurrency, timeout, or Python variables cannot change what
-is verified, polls readiness against a 30 second wall-clock deadline,
+is verified, refuses extra arguments and set-but-empty environment
+values before anything runs, polls readiness against a 30 second
+wall-clock deadline tracked with sub-second arithmetic from before the
+backend launches,
 checks the identity probe pins your ID and the exact backend version,
 checks health and exact fingerprint fields, cross-checks the hash
 independently, refuses bad input, then checks the on-chain record and
@@ -836,21 +880,23 @@ complete sanitized configuration files this part uses live in
 `examples/deploy/` in this repo: `miner.yaml`, `relayer.yaml`, `redis.conf`,
 `docker-compose.yaml`, `supplier_stake_config.yaml`,
 `app_stake_config.yaml`, `pocket-ap.yaml`, `sage-service.yaml`,
-`Caddyfile.example`, and `check-placeholders.sh`. Every placeholder in them
-is a `REPLACE_WITH_...` token or the `relay.example.org` hostname.
-Substitute each one before use, with the preparation steps below. The miner
-and relayer configs were validated on 2026-12-11 with the pocket-relay-miner
-v0.1.6 binary against Mainnet endpoints, with a throwaway key, using copies
-of the shipped files with three substitutions for local validation only: the
-service ID placeholder replaced with `text-fingerprint-v1`, the keys file
-path pointed at a throwaway key file outside the repo, and the compose
-service hostnames `redis` and `backend` replaced with `127.0.0.1`. That was
-binary-copy validation, exactly as evidence 13 records. It was not Docker
-Compose validation of the exact shipped files, and the compose file gained
-the loopback miner metrics port after that validation. Run the Compose
-validation below on your host before staking. Validation proves the files
-load. It does not prove your deployment serves relays. Only a settled claim
-proves that.
+`Caddyfile.example`, `supplier-keys.example.yaml`, and
+`check-placeholders.sh`. Every placeholder in them is a `REPLACE_WITH_...`
+token or the `relay.example.org` hostname. Substitute each one before use,
+with the preparation steps below. The miner and relayer configs were
+validated on 2026-12-11 with the pocket-relay-miner v0.1.6 binary against
+Mainnet endpoints, with a throwaway key, using copies of the shipped files
+with three substitutions for local validation only: the service ID
+placeholder replaced with `text-fingerprint-v1`, the keys file path pointed
+at a throwaway key file outside the repo, and the compose service hostnames
+`redis` and `backend` replaced with `127.0.0.1`. That was binary-copy
+validation, exactly as evidence 13 records. It was not Docker Compose
+validation of the exact shipped files, and the compose file gained the
+loopback miner metrics port after that validation, among other compose-only
+changes including the backend `REQUEST_DEADLINE_SECONDS` environment
+setting. Run the Compose validation below on your host before staking.
+Validation proves the files load. It does not prove your deployment serves
+relays. Only a settled claim proves that.
 
 ### Rehearse serving on Beta first
 
@@ -873,12 +919,247 @@ evidence 03. Query them again before staking:
 | Keyring and home | `os` backend, `~/.pocket-provider-main` | `test` backend is acceptable, `~/.pocket-provider-beta` |
 | Session | 20 blocks, about 20 minutes | 20 blocks, about 10 minutes |
 
-Everything else, the service ID substitution, backend, Redis, endpoint,
-stake config shape, relay test, and settled-claim check, is the same.
 Use a Beta hostname with publicly trusted TLS for the endpoint, or the
 audit endpoint and TLS rules will fail the rehearsal for the wrong
 reason. Fund the Beta supplier stake from the faucet in repeated grants
 if one grant is not enough, and check the live stake amounts first.
+The explicit Beta sequence follows. Every pocketd command in it carries
+`--network=beta`, and no step is left as a translation exercise.
+
+Copy the deployment directory to `examples/deploy-beta`. That exact
+location matters: the compose file mounts `../backend.py`, which
+resolves to `examples/backend.py` from both `examples/deploy` and
+`examples/deploy-beta`. The copy is git-ignored, so substituted Beta
+files and the Beta operator keys file cannot be committed by accident:
+
+```bash
+cp -R examples/deploy examples/deploy-beta
+export BETA_HOME="$HOME/.pocket-provider-beta"
+export BETA_OWNER_KEY="${KEY:-provider-beta}"
+export BETA_OPERATOR_KEY=supplier-operator-beta
+export BETA_APP_KEY=app-beta
+export BETA_RELAY_HOSTNAME="relay-beta.your-domain.com"
+```
+
+Set `BETA_RELAY_HOSTNAME` to a real Beta hostname you control, with DNS
+pointing at the rehearsal host. Create the Beta operator and
+application keys in the Beta home with the test backend. The owner key
+is the Part 5 key that registered the service. Write each new mnemonic
+down offline, exactly as in Part 5:
+
+```bash
+for KEY_NAME in "$BETA_OPERATOR_KEY" "$BETA_APP_KEY"; do
+  if pocketd keys show "$KEY_NAME" -a \
+      --keyring-backend test --home "$BETA_HOME" \
+      >/dev/null 2>&1; then
+    echo "$KEY_NAME already exists, reusing it"
+  else
+    pocketd keys add "$KEY_NAME" \
+      --keyring-backend test --home "$BETA_HOME"
+  fi
+done
+export OWNER_ADDRESS="$(pocketd keys show "$BETA_OWNER_KEY" -a \
+  --keyring-backend test --home "$BETA_HOME")"
+export OPERATOR_ADDRESS="$(pocketd keys show "$BETA_OPERATOR_KEY" -a \
+  --keyring-backend test --home "$BETA_HOME")"
+export APP_ADDRESS="$(pocketd keys show "$BETA_APP_KEY" -a \
+  --keyring-backend test --home "$BETA_HOME")"
+printf 'owner    %s\noperator %s\napp      %s\n' \
+  "$OWNER_ADDRESS" "$OPERATOR_ADDRESS" "$APP_ADDRESS"
+```
+
+Fund each Beta account from the web faucet at
+https://faucet.beta.pocket.network, in repeated grants if one grant is
+not enough: the owner needs the live supplier `min_stake`, 59,500 test
+POKT on 2026-12-11, plus staking gas, on top of whatever registration
+already spent; the operator needs a few test POKT, hold 10; the
+application needs the live application `min_stake`, 1,000 test POKT on
+2026-12-11, plus gas. Re-read the live amounts first with
+`pocketd query supplier params --network=beta -o json` and
+`pocketd query application params --network=beta -o json`, then check
+every balance on Beta:
+
+```bash
+for ADDRESS in "$OWNER_ADDRESS" "$OPERATOR_ADDRESS" "$APP_ADDRESS"; do
+  pocketd query bank balances "$ADDRESS" --network=beta -o json
+done
+```
+
+Substitute the Beta copy. Set `RELAY_HOSTNAME` to the Beta hostname and
+`DEPLOY_DIR` to the Beta copy, then run the preparation block from
+Install HA RelayMiner and Redis below exactly as written. It refuses
+empty variables, placeholder IDs, and localhost or reserved hostnames
+before it changes any file:
+
+```bash
+export RELAY_HOSTNAME="$BETA_RELAY_HOSTNAME"
+export DEPLOY_DIR=examples/deploy-beta
+```
+
+After that block leaves you in `examples/deploy-beta`, point the copy
+at Beta endpoints and the Beta chain, and prove no Mainnet endpoint
+survives:
+
+```bash
+sed -i.bak 's#https://sauron-rpc\.infra\.pocket\.network#https://sauron-rpc.beta.infra.pocket.network#g; s#sauron-grpc\.infra\.pocket\.network#sauron-grpc.beta.infra.pocket.network#g' \
+  miner.yaml relayer.yaml
+sed -i.bak 's/chain_id: "pocket"/chain_id: "pocket-lego-testnet"/; s/block_time_seconds: 60/block_time_seconds: 30/' \
+  miner.yaml
+sed -i.bak 's/^network: main/network: beta/' pocket-ap.yaml
+./check-placeholders.sh
+rm -f *.bak
+if grep -Fq 'https://sauron-rpc.infra.pocket.network' miner.yaml relayer.yaml \
+  || grep -Fq 'sauron-grpc.infra.pocket.network' miner.yaml relayer.yaml; then
+  echo "a Mainnet endpoint survived in the Beta copy" >&2
+  false
+fi
+grep -E 'sauron|chain_id|block_time' miner.yaml relayer.yaml
+grep '^network:' pocket-ap.yaml
+```
+
+Confirm `stake_amount` in `supplier_stake_config.yaml` and
+`app_stake_config.yaml` still equals the live Beta `min_stake` values
+you just queried, and edit them if governance changed the amounts.
+Create the Beta operator keys file on the rehearsal host only, mode
+0600, owned by UID 1000 if your host user is not, as in the Mainnet
+steps below:
+
+```bash
+umask 077
+OPERATOR_KEY_HEX="$(pocketd keys export "$BETA_OPERATOR_KEY" \
+  --unarmored-hex --unsafe \
+  --keyring-backend test --home "$BETA_HOME")"
+printf 'keys:\n  - "%s"\n' "$OPERATOR_KEY_HEX" > supplier-keys.yaml
+chmod 600 supplier-keys.yaml
+unset OPERATOR_KEY_HEX
+```
+
+Validate and start the Beta stack from `examples/deploy-beta`, then
+publish the Beta endpoint through Caddy exactly as in Publish the
+endpoint and stake the supplier below, with the Beta hostname:
+
+```bash
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  miner miner validate --config /config/miner.yaml
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  relayer relayer validate --config /config/relayer.yaml
+SERVICE_ID="$SERVICE_ID" docker compose -f docker-compose.yaml up -d
+docker compose -f docker-compose.yaml ps
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/ready
+curl -s "http://127.0.0.1:8081/ready/$SERVICE_ID"
+cp Caddyfile.example Caddyfile
+caddy validate --config Caddyfile
+caddy run --config Caddyfile
+```
+
+Run Caddy under your process supervisor instead of the foreground
+command, and confirm `curl -I https://$BETA_RELAY_HOSTNAME/` answers
+with a publicly trusted certificate before staking. Then record the
+Beta operator public key with the self-transfer, on Beta:
+
+```bash
+pocketd tx bank send "$BETA_OPERATOR_KEY" "$OPERATOR_ADDRESS" 1upokt \
+  --from "$BETA_OPERATOR_KEY" --keyring-backend test \
+  --home "$BETA_HOME" --network=beta \
+  --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
+```
+
+Poll that transaction to commitment as in Part 6 with
+`--network=beta`, then confirm the account record carries `public_key`
+before staking:
+
+```bash
+pocketd query auth account "$OPERATOR_ADDRESS" --network=beta -o json
+```
+
+Stake the Beta supplier, signing as the Beta operator, and verify the
+stake and the relayer view of it:
+
+```bash
+pocketd tx supplier stake-supplier \
+  --config ./supplier_stake_config.yaml \
+  --from "$BETA_OPERATOR_KEY" --keyring-backend test \
+  --home "$BETA_HOME" --network=beta \
+  --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
+pocketd query supplier show-supplier "$OPERATOR_ADDRESS" \
+  --network=beta -o json
+docker compose -f docker-compose.yaml run --rm --no-deps \
+  relayer relayer validate --config /config/relayer.yaml --check-stake
+```
+
+Stake the Beta application for relay tests:
+
+```bash
+pocketd tx application stake-application \
+  --config ./app_stake_config.yaml \
+  --from "$BETA_APP_KEY" --keyring-backend test \
+  --home "$BETA_HOME" --network=beta \
+  --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
+```
+
+Wait for the next Beta session, about 10 minutes, then send a real
+Beta relay with `pocket-ap`. Export the Beta application key into the
+environment only, answer the export confirmation at the terminal, and
+unset `APP_KEY_HEX` immediately if you skip the comparison, if either
+call fails, or if you interrupt either call:
+
+```bash
+APP_KEY_HEX="$(pocketd keys export "$BETA_APP_KEY" \
+  --unarmored-hex --unsafe \
+  --keyring-backend test --home "$BETA_HOME")"
+POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
+  --config ./pocket-ap.yaml \
+  --service "$SERVICE_ID" --rpc-type rest \
+  -X POST --path /v1/fingerprint \
+  -d '{"text": "Pocket Network"}' -v
+```
+
+For the direct comparison, start a standalone backend copy in a second
+terminal from `examples/deploy-beta`, where the backend is one level
+up, and leave it running only for the comparison:
+
+```bash
+SERVICE_ID="$SERVICE_ID" HOST=127.0.0.1 PORT=8080 \
+python3 ../backend.py
+```
+
+Then, back in the first terminal:
+
+```bash
+POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
+  --config ./pocket-ap.yaml \
+  --service "$SERVICE_ID" --rpc-type rest \
+  --compare http://127.0.0.1:8080 \
+  -X POST --path /v1/fingerprint \
+  -d '{"text": "Pocket Network"}' -v
+unset APP_KEY_HEX
+```
+
+Stop the standalone backend copy in the second terminal when the
+comparison is done. The relayed hash must equal the direct hash.
+Confirm Beta accounting on chain and keep going until a claim settles,
+paging with `--limit` and `--offset` until every claim is seen:
+
+```bash
+pocketd query proof list-claims \
+  --supplier-operator-address "$OPERATOR_ADDRESS" --network=beta \
+  --limit 100 --offset 0 --count-total -o json
+```
+
+A Beta claim is settled when `proof_validation_status` reads
+`VALIDATED`. Run the Service Audit against Beta with your service ID
+and Beta operator address:
+
+```text
+https://mcp.pocketmcp.network/api/audit?network=beta&ids=<your-service-id>&operator=<pokt1your-operator>
+```
+
+When the Beta rehearsal passes, stop the Beta stack with
+`docker compose -f docker-compose.yaml down` from
+`examples/deploy-beta`. Do not reuse the Beta copy, Beta keys, or Beta
+hostname for Mainnet. The Mainnet path below starts again from the
+shipped `examples/deploy` files, a fresh Mainnet home, and Mainnet
+keys.
 
 ### What Mainnet deployment really costs
 
@@ -918,6 +1199,7 @@ export SERVICE_NAME="Text Fingerprint"
 export API_NAME="${SERVICE_ID}-api"
 export COMPUTE_UNITS=500
 export CARD_FILE="$PWD/build/card.json"
+unset DEPLOY_DIR
 export MAIN_HOME="$HOME/.pocket-provider-main"
 export KEYRING_BACKEND=os
 export OWNER_KEY=provider-main
@@ -1019,6 +1301,54 @@ registration script also checks the ID itself and aborts on any query
 failure that is not an explicit NotFound, so an RPC outage can never be
 mistaken for a free ID.
 
+Confirm the card before any Mainnet dry run. The Mainnet service ID
+may differ from the Beta one, and a Beta card must never be registered
+on Mainnet by accident. `CARD_FILE` must exist, and its identity must
+name exactly the Mainnet `SERVICE_ID` and `API_NAME` you just checked:
+
+```bash
+python3 - "$CARD_FILE" "$SERVICE_ID" "$API_NAME" <<'PYEOF'
+import json
+import sys
+
+card_file, service_id, api_name = sys.argv[1:4]
+try:
+    with open(card_file, encoding="utf-8") as handle:
+        card = json.load(handle)
+except (OSError, ValueError) as exc:
+    print(f"refusing: cannot read {card_file}: {exc}", file=sys.stderr)
+    raise SystemExit(1)
+identity = card.get("identity", {}) if isinstance(card, dict) else {}
+if identity.get("id") != service_id:
+    print(
+        f"refusing: {card_file} identity id "
+        f"{identity.get('id')!r} is not the Mainnet SERVICE_ID "
+        f"{service_id!r}. Regenerate the card for Mainnet first.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+if api_name not in identity.get("apis", []):
+    print(
+        f"refusing: {card_file} does not claim API name "
+        f"{api_name!r}. Regenerate the card first.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+print(f"card confirmed: {card_file} is for {service_id}")
+PYEOF
+```
+
+If that confirmation refuses, recover before going further. If
+`build/card.json` is missing, regenerate it with
+`examples/make-card.py` using the Mainnet service ID, API name, and
+your published URLs, as in Part 4. If it names the Beta ID or a
+different API name, regenerate it for Mainnet with `--force`, or
+restore the correct Mainnet card from your own records. Do not edit
+the identity by hand and do not register a card whose identity does
+not match. If the Mainnet ID already exists with you as owner, this
+is an update, not a registration: follow the update path below and
+set `ALLOW_UPDATE=1` only when you mean it.
+
 Review before you sign. The dry run validates the card, checks the ID
 and the balance, and writes the unsigned transaction for review. A dry
 run and an owner update require only the 1 POKT gas buffer. A new
@@ -1104,46 +1434,165 @@ and proofs that determine payment.
 
 Prepare the files. You need `OWNER_ADDRESS`, `OPERATOR_ADDRESS`,
 `SERVICE_ID`, and `RELAY_HOSTNAME` set from the account steps above.
-The preparation check refuses placeholder service IDs and hostnames,
-including `relay.your-domain.com` and any `your-domain.com` subdomain,
-fails if an expected deployment file is missing, and searches
-`Caddyfile.example` explicitly through `check-placeholders.sh`. It must
-print no placeholders left:
+The preparation block is one shell function, so every refusal returns
+and stops the block even when you paste it interactively without
+`set -e`. It requires each variable to be set and non-empty before any
+substitution, validates the service ID shape and placeholder tokens in
+any letter case, validates both addresses as `pokt1` account
+addresses, and validates the hostname shape while refusing `localhost`,
+any `*.localhost`, reserved top-level domains, `example.com`,
+`example.org`, `example.net`, `your-domain.com` and their subdomains,
+placeholder tokens, and raw IP addresses. It fails before substituting
+if an expected deployment file is missing, and searches
+`Caddyfile.example` explicitly through `check-placeholders.sh`. It
+must print no placeholders left. `DEPLOY_DIR` defaults to
+`examples/deploy`; the Beta rehearsal sets it to
+`examples/deploy-beta`, and the Mainnet account steps unset it again:
 
 ```bash
-cd examples/deploy
-case "$SERVICE_ID" in
-  *REPLACE*|*your-unique-suffix*)
-    echo "set SERVICE_ID to your registered service ID first" >&2
-    false
-    ;;
-esac
-RELAY_HOSTNAME_LOWER="$(printf '%s' "$RELAY_HOSTNAME" | tr '[:upper:]' '[:lower:]')"
-case "$RELAY_HOSTNAME_LOWER" in
-  relay.example.org|example.org|*.example.org|example.com|*.example.com|example.net|*.example.net|your-domain.com|*.your-domain.com|*replace*|*your-unique-suffix*|*/*|*:*|*' '*)
-    echo "set RELAY_HOSTNAME to your own hostname first" >&2
-    false
-    ;;
-esac
-for FILE in miner.yaml relayer.yaml redis.conf docker-compose.yaml \
-  supplier_stake_config.yaml app_stake_config.yaml pocket-ap.yaml \
-  sage-service.yaml Caddyfile.example supplier-keys.example.yaml \
-  check-placeholders.sh; do
-  if [ ! -f "$FILE" ]; then
-    echo "expected deployment file $FILE is missing" >&2
-    false
-  fi
-done
-sed -i.bak "s/REPLACE_WITH_YOUR_SERVICE_ID/$SERVICE_ID/g" \
-  relayer.yaml supplier_stake_config.yaml app_stake_config.yaml \
-  pocket-ap.yaml sage-service.yaml
-sed -i.bak "s/REPLACE_WITH_OWNER_ADDRESS/$OWNER_ADDRESS/g" \
-  supplier_stake_config.yaml
-sed -i.bak "s/REPLACE_WITH_OPERATOR_ADDRESS/$OPERATOR_ADDRESS/g" \
-  supplier_stake_config.yaml
-sed -i.bak "s/relay.example.org/$RELAY_HOSTNAME/g" \
-  supplier_stake_config.yaml Caddyfile.example
-./check-placeholders.sh
+prepare_deploy_files() {
+  local deploy_dir="${DEPLOY_DIR:-examples/deploy}"
+  python3 - <<'PYEOF' || return 1
+import os
+import re
+import sys
+
+values = {
+    name: os.environ.get(name, "")
+    for name in (
+        "OWNER_ADDRESS",
+        "OPERATOR_ADDRESS",
+        "SERVICE_ID",
+        "RELAY_HOSTNAME",
+    )
+}
+for name, value in values.items():
+    if not value:
+        print(
+            f"refusing: {name} is unset or empty. Set it from the "
+            "account steps first. No file was changed.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+service_id = values["SERVICE_ID"]
+if len(service_id) > 42 or not re.fullmatch(
+    r"[A-Za-z0-9][A-Za-z0-9_-]*", service_id
+):
+    print(
+        "refusing: SERVICE_ID must be 1 to 42 characters, start "
+        "with a letter or digit, and then use only letters, "
+        "digits, hyphens, and underscores. No file was changed.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+placeholder_tokens = (
+    "your-unique-suffix",
+    "replace-with",
+    "replace_with",
+    "pokt1replace",
+    "example.org",
+    "example.com",
+    "example.net",
+    "your-domain.com",
+)
+if any(
+    token in service_id.lower() for token in placeholder_tokens
+) or re.search(r"__[A-Za-z0-9_]+__", service_id):
+    print(
+        "refusing: SERVICE_ID still carries a tutorial "
+        "placeholder. Choose your own unique ID. "
+        "No file was changed.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+for name in ("OWNER_ADDRESS", "OPERATOR_ADDRESS"):
+    address = values[name]
+    if not re.fullmatch(
+        r"pokt1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38}", address
+    ) or "pokt1replace" in address.lower():
+        print(
+            f"refusing: {name} is not a pokt1 account address. "
+            "Set it from pocketd keys show first. "
+            "No file was changed.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+hostname = values["RELAY_HOSTNAME"]
+host_lower = hostname.lower()
+labels = host_lower.split(".")
+reserved_tlds = {
+    "local",
+    "invalid",
+    "example",
+    "test",
+    "onion",
+    "internal",
+    "localhost",
+}
+reserved_hosts = (
+    "example.com",
+    "example.org",
+    "example.net",
+    "your-domain.com",
+)
+hostname_ok = (
+    len(hostname) <= 253
+    and len(labels) >= 2
+    and all(
+        1 <= len(label) <= 63
+        and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label)
+        for label in labels
+    )
+    and re.fullmatch(r"[a-z]{2,}", labels[-1]) is not None
+    and labels[-1] not in reserved_tlds
+    and host_lower != "localhost"
+    and not host_lower.endswith(".localhost")
+    and not any(
+        host_lower == reserved
+        or host_lower.endswith("." + reserved)
+        for reserved in reserved_hosts
+    )
+    and not any(
+        token in host_lower for token in placeholder_tokens
+    )
+    and re.search(r"__[A-Za-z0-9_]+__", hostname) is None
+)
+if not hostname_ok:
+    print(
+        "refusing: RELAY_HOSTNAME must be your own public "
+        "hostname, for example relay.fingerprint-docs.dev. "
+        "Localhost, reserved hosts, placeholder hosts, and raw "
+        "IP addresses are refused. No file was changed.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+PYEOF
+  cd "$deploy_dir" || return 1
+  local file
+  for file in miner.yaml relayer.yaml redis.conf docker-compose.yaml \
+    supplier_stake_config.yaml app_stake_config.yaml pocket-ap.yaml \
+    sage-service.yaml Caddyfile.example supplier-keys.example.yaml \
+    check-placeholders.sh; do
+    if [ ! -f "$file" ]; then
+      echo "refusing: expected deployment file $file is missing" >&2
+      return 1
+    fi
+  done
+  sed -i.bak "s/REPLACE_WITH_YOUR_SERVICE_ID/$SERVICE_ID/g" \
+    relayer.yaml supplier_stake_config.yaml app_stake_config.yaml \
+    pocket-ap.yaml sage-service.yaml || return 1
+  sed -i.bak "s/REPLACE_WITH_OWNER_ADDRESS/$OWNER_ADDRESS/g" \
+    supplier_stake_config.yaml || return 1
+  sed -i.bak "s/REPLACE_WITH_OPERATOR_ADDRESS/$OPERATOR_ADDRESS/g" \
+    supplier_stake_config.yaml || return 1
+  sed -i.bak "s/relay.example.org/$RELAY_HOSTNAME/g" \
+    supplier_stake_config.yaml Caddyfile.example || return 1
+  ./check-placeholders.sh || return 1
+}
+prepare_deploy_files
 ```
 
 Any line the check prints is a placeholder that still needs your value.
@@ -1418,15 +1867,24 @@ POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
 ```
 
 Keep `APP_KEY_HEX` set only until the comparison call below finishes,
-then unset it. If you skip the comparison, unset it now.
+then unset it. Unset it immediately if you skip the comparison, if
+either call fails, or if you interrupt either call.
 
 The answer must carry the same SHA-256 as Part 1. The `--compare` flag
 takes a required URL argument: it sends the same request straight to
 that URL and diffs the answers, which is exactly the check this service
 is built for. The compose backend publishes no port, so for a direct
 comparison run a standalone backend copy on loopback port 8080 with the
-same `SERVICE_ID`, as in Run the backend for production, then compare
-against it:
+same `SERVICE_ID`. Start it in a second terminal from
+`examples/deploy`, where the backend is one level up, and leave it
+running only for the comparison:
+
+```bash
+SERVICE_ID="$SERVICE_ID" HOST=127.0.0.1 PORT=8080 \
+python3 ../backend.py
+```
+
+Then, back in the first terminal, compare against it:
 
 ```bash
 POCKET_APP_PRIVATE_KEY="$APP_KEY_HEX" pocket-ap call \
@@ -1439,8 +1897,10 @@ unset APP_KEY_HEX
 ```
 
 The relayed hash must equal the direct hash and the independent
-`sha256sum`. Stop the standalone backend copy when the comparison is
-done; the compose backend is the one serving relays.
+`sha256sum`. Stop the standalone backend copy in the second terminal
+when the comparison is done; the compose backend is the one serving
+relays. If the comparison fails or you interrupt it, unset
+`APP_KEY_HEX` in the first terminal before doing anything else.
 
 Confirm the accounting on chain and keep going until a claim settles.
 `list-claims` pages at 100 records by default, so ask for the total and
@@ -1527,19 +1987,27 @@ pocketd tx service add-service "$SERVICE_ID" "$SERVICE_NAME" "$COMPUTE_UNITS" \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
-Transfer ownership. The new owner immediately gains sole right to update
+Transfer ownership. Replace the `REPLACE_WITH_NEW_OWNER_ADDRESS`
+token with the real new owner address before running this; the token
+is not an address and pocketd will refuse it. The new owner
+immediately gains sole right to update
 the service and receives the owner's share of settlements from that
 point. The transfer is immediate and cannot be reversed except by the new
 owner transferring it back:
 
 ```bash
-pocketd tx service transfer-service "$SERVICE_ID" pokt1newowneraddress \
+pocketd tx service transfer-service "$SERVICE_ID" \
+  REPLACE_WITH_NEW_OWNER_ADDRESS \
   --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
   --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
 ```
 
-Restrict who may supply the service. Entries may be supplier owner or
+Restrict who may supply the service. Replace the
+`REPLACE_WITH_SUPPLIER_ONE_ADDRESS` and
+`REPLACE_WITH_SUPPLIER_TWO_ADDRESS` tokens with real supplier
+addresses before running this; the tokens are not addresses and
+pocketd will refuse them. Entries may be supplier owner or
 operator addresses, in canonical lowercase bech32. At most 100 entries
 combined across `--add` and `--remove` in one update. The service is
 permissioned while the allowlist is non-empty, and new stakes by unlisted
@@ -1551,7 +2019,7 @@ sessions are never affected:
 
 ```bash
 pocketd tx service update-supplier-allowlist "$SERVICE_ID" \
-  --add pokt1supplierone,pokt1suppliertwo \
+  --add REPLACE_WITH_SUPPLIER_ONE_ADDRESS,REPLACE_WITH_SUPPLIER_TWO_ADDRESS \
   --from "$OWNER_KEY" --keyring-backend "$KEYRING_BACKEND" \
   --home "$MAIN_HOME" --network=main \
   --gas=auto --gas-prices=1upokt --gas-adjustment=1.5 -o json
@@ -1598,14 +2066,18 @@ record and changes no code, README claim, test, or config.
 - `evidence/09-verify-script-run.txt`: `verify.sh` against the live Beta
   service.
 - `evidence/10-script-guard-tests.txt`: the full script guard suite,
-  sole-result NotFound classification, strict transaction polling,
-  fail-closed safety switches, keyring allowlist, gas price cap, card
-  gate defects, make-card placeholder refusal and output safety,
-  balance pagination totals and page keys, bech32 checksum checks,
-  update repricing guard, broadcast recovery, dry-run symlink refusal,
-  verify under PYTHONOPTIMIZE, deploy placeholder checks, and
-  check-api-name pagination, run against a fake pocketd so nothing
-  broadcasts.
+  pretty-printed fake pocketd output with pretty balance registration
+  and paginated dry run, duplicate JSON key refusal on every surface,
+  CRLF NotFound refusal, stderr-on-success refusal, sole-result
+  NotFound classification, strict transaction polling, fail-closed
+  safety switches, keyring allowlist, gas price cap, card gate
+  defects, make-card placeholder refusal and output safety, balance
+  pagination totals and page keys, bech32 checksum checks, update
+  repricing guard, broadcast recovery, dry-run symlink refusal, verify
+  under PYTHONOPTIMIZE, verify preflight parity, cross-tool rule
+  alignment, the exact README preparation block simulation, deploy
+  placeholder checks, and check-api-name pagination, run against a
+  fake pocketd so nothing broadcasts.
 - `evidence/11-clean-reproduction.txt`: clone command, backend tests,
   script tests, and live verification from a fresh clone at the
   recorded final code commit, with HEAD, clean status, exact argv, and
@@ -1635,7 +2107,10 @@ and 3.12, syntax-checks each shell script separately including the
 deploy placeholder check, runs `verify.sh` against a fake pocketd,
 checks make-card refusal of invalid and placeholder URLs and dates,
 and validates the generated and registered cards with a
-checksum-verified pocketd.
+checksum-verified pocketd. That pocketd card validation runs only in
+the Ubuntu Python 3.12 cell; the other three cells run the backend
+tests, script tests, syntax checks, fake-pocketd verify, and make-card
+refusals without it.
 
 ## Sources
 

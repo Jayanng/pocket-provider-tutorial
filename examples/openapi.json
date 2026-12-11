@@ -8,6 +8,7 @@
                         "type": "string"
                     },
                     "max_bytes": {
+                        "maximum": 100000000,
                         "minimum": 0,
                         "type": "integer"
                     },
@@ -74,6 +75,7 @@
                         "type": "string"
                     },
                     "service": {
+                        "pattern": "^[A-Za-z0-9_-]{1,42}$",
                         "type": "string"
                     },
                     "status": {
@@ -83,6 +85,9 @@
                         "type": "string"
                     },
                     "version": {
+                        "enum": [
+                            "0.2.0"
+                        ],
                         "type": "string"
                     }
                 },
@@ -104,6 +109,7 @@
                         "type": "string"
                     },
                     "service": {
+                        "pattern": "^[A-Za-z0-9_-]{1,42}$",
                         "type": "string"
                     },
                     "status": {
@@ -113,6 +119,9 @@
                         "type": "string"
                     },
                     "version": {
+                        "enum": [
+                            "0.2.0"
+                        ],
                         "type": "string"
                     }
                 },
@@ -128,15 +137,30 @@
                 "additionalProperties": false,
                 "properties": {
                     "endpoints": {
-                        "items": {
-                            "type": "string"
-                        },
+                        "items": false,
+                        "maxItems": 3,
+                        "minItems": 3,
+                        "prefixItems": [
+                            {
+                                "const": "GET /v1/version"
+                            },
+                            {
+                                "const": "GET /v1/health"
+                            },
+                            {
+                                "const": "POST /v1/fingerprint"
+                            }
+                        ],
                         "type": "array"
                     },
                     "service": {
+                        "pattern": "^[A-Za-z0-9_-]{1,42}$",
                         "type": "string"
                     },
                     "version": {
+                        "enum": [
+                            "0.2.0"
+                        ],
                         "type": "string"
                     }
                 },
@@ -151,9 +175,13 @@
                 "additionalProperties": false,
                 "properties": {
                     "service": {
+                        "pattern": "^[A-Za-z0-9_-]{1,42}$",
                         "type": "string"
                     },
                     "version": {
+                        "enum": [
+                            "0.2.0"
+                        ],
                         "type": "string"
                     }
                 },
@@ -166,7 +194,7 @@
         }
     },
     "info": {
-        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only; the Content-Length on a HEAD response describes the JSON body the same request with another method would have returned. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404 in the Error shape, which OpenAPI cannot declare as a path item. A wrong method on a known path returns 405. Wrong-method and parser-level failures are the default response on every operation: 405 wrong method, 400 malformed request line, 414 overlong request URI, 431 overlong or too many headers, 501 unknown method, and 505 unsupported HTTP version, all in the Error shape. One request must arrive inside an overall deadline, 30 seconds by default; a request that misses it after sending some bytes is closed without a response. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes.",
+        "description": "Deterministic SHA-256 text fingerprints. Every HTTP response has a JSON body, except HEAD responses, which carry headers only; the Content-Length on a HEAD response describes the JSON body the same request with another method would have returned. Error responses close the connection. Only POST /v1/fingerprint accepts a request body; a body on a GET route is refused with 400. Unknown paths return 404 in the Error shape, which OpenAPI cannot declare as a path item. A wrong method on a known path returns 405. Wrong-method and parser-level failures are the default response on every operation: 405 wrong method, 400 malformed request line, 414 overlong request URI, 431 overlong or too many headers, 501 unknown method, and 505 unsupported HTTP version, all in the Error shape. One request must arrive inside an overall deadline, 30 seconds by default; a request that misses it after sending some bytes is closed without a response. The probe paths /v1/health and /v1/version are exempt from the optional rate limit, because behind RelayMiner every relay arrives from one client address and a per-client limit would otherwise be a global cap that could fail readiness probes. Schema exactness scope: response object shapes are exact, including additionalProperties false, the fixed version, and the root endpoint list. Deployment-specific values are represented in the safe direction only: the configured service ID by its pattern, the configured body limit by its allowed range, and parser-level error text as a string, because that text comes from the Python standard library and can vary by Python version. Publish this file at a version-addressed URL and never overwrite that URL; a changed spec gets a new version path.",
         "title": "Text Fingerprint API",
         "version": "0.2.0"
     },

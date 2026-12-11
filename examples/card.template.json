@@ -64,13 +64,13 @@
         ],
         "min_disk_gb": 1,
         "min_ram_gb": 1,
-        "notes": "Gateway operators: configure as type passthrough with rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, answers typical short text quickly; the 1 GB RAM and disk figures and the typical request and response sizes are conservative operator guidance, not measured minima or guarantees, and needs no caller authentication. Enforce rate limits at the reverse proxy or set RATE_LIMIT_PER_MINUTE."
+        "notes": "Gateway operators: type passthrough, rpc_types [\"rest\"], relay timeout 30s. Backend binds localhost by default, refuses bodies over 1000000 bytes, quick for short text; 1 GB RAM and disk and typical sizes are guidance, not measured minima, and needs no caller authentication. Rate limits belong at the reverse proxy or RelayMiner; backend RATE_LIMIT_PER_MINUTE is per client address and behind RelayMiner can cap the service."
     },
     "specs": [
         {
             "api": "__API_NAME__",
             "kind": "openapi",
-            "notes": "Replace with a version-addressed URL for your deployment and add sha256 only once that URL is frozen.",
+            "notes": "Version-addressed OpenAPI spec URL for this deployment, never overwritten. A sha256 belongs here only once that URL is frozen.",
             "url": "__SPEC_URL__"
         }
     ],

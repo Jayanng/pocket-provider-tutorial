@@ -10,3 +10,5 @@ build/
 *.tar.gz
 release_checksum
 pocketd
+onchain-card.json
+examples/deploy-beta/

@@ -8,9 +8,13 @@ through the whole registry with --page-offset, 1000 services at a time by
 default, and never reports a name free from a partial registry.
 
 Malformed registry data fails closed with exit code 2: a service record
-without an id, a card that is not valid base64 JSON, an apis field that
-is not a list of strings, or pagination that does not add up. A service
-with no card at all claims nothing; those are counted and reported.
+without an id, a card that is not valid base64 JSON, duplicate JSON
+keys, an apis field that is not a list of strings, stderr on a
+successful query, or pagination that does not add up. A service with
+no card at all claims nothing; those are counted and reported. The API
+name itself must satisfy the same rules register.sh enforces, lowercase
+kebab-case, at most 64 characters, and no tutorial placeholder token,
+so this checker never reports an unregistrable name as free.
 
 Example:
     python3 examples/check-api-name.py text-fingerprint-your-suffix-api \
@@ -35,6 +39,19 @@ MAX_PAGES = 10000
 
 class CheckError(Exception):
     """Registry data or pocketd output that must fail closed."""
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def strict_loads(text):
+    return json.loads(text, object_pairs_hook=strict_object)
 
 
 def fetch_page(args, offset):
@@ -67,12 +84,17 @@ def fetch_page(args, offset):
             f"pocketd all-services failed at page offset {offset} "
             f"with exit {result.returncode}: {detail[:500]}"
         )
+    if result.stderr:
+        raise CheckError(
+            f"pocketd all-services exited 0 at page offset {offset} "
+            f"but also wrote to stderr: {result.stderr.strip()[:500]}"
+        )
     try:
-        document = json.loads(result.stdout)
-    except ValueError:
+        document = strict_loads(result.stdout)
+    except ValueError as exc:
         raise CheckError(
             f"pocketd all-services returned malformed JSON at page "
-            f"offset {offset}"
+            f"offset {offset} ({exc})"
         )
     if not isinstance(document, dict):
         raise CheckError("pocketd all-services output is not a JSON object")
@@ -104,6 +126,8 @@ def fetch_page(args, offset):
     if isinstance(raw_total, bool):
         raise CheckError(f"pagination total is not numeric: {raw_total!r}")
     if isinstance(raw_total, int):
+        if len(str(abs(raw_total))) > 18:
+            raise CheckError("pagination total has too many digits")
         total = raw_total
     elif isinstance(raw_total, str) and re.fullmatch(
         r"0|[1-9][0-9]*", raw_total
@@ -122,14 +146,32 @@ def fetch_page(args, offset):
         next_key = pagination["next_key"]
         if next_key is not None and not isinstance(next_key, str):
             raise CheckError("pagination next_key is not a string")
-        if isinstance(next_key, str) and any(
-            char.isspace() or ord(char) < 32 or ord(char) == 127
-            for char in next_key
-        ):
-            raise CheckError(
-                "pagination next_key contains whitespace or control "
-                "characters"
-            )
+        if isinstance(next_key, str) and next_key:
+            if any(
+                char.isspace() or ord(char) < 32 or ord(char) == 127
+                for char in next_key
+            ):
+                raise CheckError(
+                    "pagination next_key contains whitespace or control "
+                    "characters"
+                )
+            if len(next_key) > 4096 or len(next_key) % 4 != 0:
+                raise CheckError(
+                    "pagination next_key is not canonical base64"
+                )
+            try:
+                decoded = base64.b64decode(next_key, validate=True)
+            except (binascii.Error, ValueError):
+                raise CheckError(
+                    "pagination next_key is not canonical base64"
+                )
+            if (
+                not decoded
+                or base64.b64encode(decoded).decode("ascii") != next_key
+            ):
+                raise CheckError(
+                    "pagination next_key is not canonical base64"
+                )
     return services, total, next_key, next_key_present
 
 
@@ -242,10 +284,11 @@ def claimants_for(services, api_name):
                 f"service {service_id} card is not valid base64"
             )
         try:
-            decoded = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+            decoded = strict_loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
             raise CheckError(
-                f"service {service_id} card does not decode to JSON"
+                f"service {service_id} card does not decode to strict "
+                f"JSON ({exc})"
             )
         if not isinstance(decoded, dict):
             raise CheckError(
@@ -293,6 +336,16 @@ def main():
     args = parser.parse_args()
     if not API_PATTERN.fullmatch(args.api_name):
         parser.error("API name must be lowercase kebab-case")
+    if len(args.api_name) > 64:
+        parser.error("API name must be at most 64 characters")
+    if any(
+        token in args.api_name
+        for token in ("your-unique-suffix", "replace-with", "pokt1replace")
+    ):
+        parser.error(
+            "API name still carries a tutorial placeholder; choose "
+            "your own unique API name"
+        )
     if not 1 <= args.page_limit <= 1000:
         parser.error("--page-limit must be from 1 to 1000")
 

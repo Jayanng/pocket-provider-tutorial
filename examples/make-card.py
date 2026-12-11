@@ -23,8 +23,10 @@ Example, with your own published URLs in place of the ones shown:
 Reserved and placeholder hosts are refused: the localhost, local,
 invalid, example, test, onion, and internal top level domains, and
 example.com, example.org, example.net, and your-domain.com with any
-subdomain. Placeholder service IDs and API names containing
-your-unique-suffix are refused too. A card at or above 4 KiB is refused
+subdomain. Placeholder tokens are refused anywhere they would make
+the generated card unregistrable, in any letter case: in the service
+ID, in the API name, which is also capped at 64 characters, and in
+any part of a URL, path and query included. A card at or above 4 KiB is refused
 unless --allow-large-card is given, because the Service Audit fails
 cards of 4 KiB or more. An existing output file is refused unless
 --force is given. Writes are atomic and never follow a symlink at the
@@ -50,7 +52,6 @@ TEMPLATE = ROOT / "examples" / "card.template.json"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,41}$")
 API_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-PLACEHOLDER_PATTERN = re.compile(r"__[A-Za-z0-9_]+__")
 LABEL_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 TLD_PATTERN = re.compile(r"^[a-z]{2,}$")
 FORBIDDEN_URL_CHARS = set('"<>\\{}|^`')
@@ -63,6 +64,42 @@ RESERVED_HOSTS = (
     "example.net",
     "your-domain.com",
 )
+# One placeholder rule set, shared with the register.sh card gate: any
+# of these, in any letter case, anywhere in a value that lands in the
+# card makes the card unregistrable, so the generator refuses it first.
+PLACEHOLDER_TOKENS = (
+    "your-unique-suffix",
+    "replace-with",
+    "replace_with",
+    "pokt1replace",
+    "example.org",
+    "example.com",
+    "example.net",
+    "your-domain.com",
+)
+PLACEHOLDER_TOKEN_PATTERN = re.compile(
+    r"__[A-Za-z0-9_]+__|"
+    + "|".join(re.escape(token) for token in PLACEHOLDER_TOKENS),
+    re.IGNORECASE,
+)
+
+
+def placeholder_in(value):
+    match = PLACEHOLDER_TOKEN_PATTERN.search(value)
+    return match.group(0) if match else None
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def strict_loads(text):
+    return json.loads(text, object_pairs_hook=strict_object)
 
 
 def validate_url(parser, label, url):
@@ -77,6 +114,12 @@ def validate_url(parser, label, url):
             refuse("must not contain whitespace or control characters")
         if char in FORBIDDEN_URL_CHARS:
             refuse(f"must not contain the character {char!r}")
+    placeholder = placeholder_in(url)
+    if placeholder:
+        refuse(
+            f"still contains the placeholder {placeholder!r}; publish "
+            "the page at your own public URL first"
+        )
     if not url.startswith("https://"):
         refuse("must be an https URL")
     try:
@@ -185,15 +228,19 @@ def main():
         )
     if not API_PATTERN.fullmatch(args.api_name):
         parser.error("API name must be lowercase kebab-case")
-    if "your-unique-suffix" in args.service_id:
+    if len(args.api_name) > 64:
+        parser.error("API name must be at most 64 characters")
+    placeholder = placeholder_in(args.service_id)
+    if placeholder:
         parser.error(
-            "service ID still contains the your-unique-suffix "
-            "placeholder; choose your own unique ID"
+            f"service ID still contains the placeholder "
+            f"{placeholder!r}; choose your own unique ID"
         )
-    if "your-unique-suffix" in args.api_name:
+    placeholder = placeholder_in(args.api_name)
+    if placeholder:
         parser.error(
-            "API name still contains the your-unique-suffix "
-            "placeholder; choose your own unique API name"
+            f"API name still contains the placeholder "
+            f"{placeholder!r}; choose your own unique API name"
         )
     docs_url = validate_url(parser, "docs-url", args.docs_url)
     spec_url = validate_url(parser, "spec-url", args.spec_url)
@@ -203,7 +250,7 @@ def main():
     updated = validate_updated(parser, args.updated)
 
     try:
-        card = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+        card = strict_loads(TEMPLATE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         print(f"error: could not read the card template: {exc}", file=sys.stderr)
         return 1
@@ -248,7 +295,7 @@ def main():
     card["updated"] = updated
 
     text = json.dumps(card, indent=4, sort_keys=True)
-    leftover = PLACEHOLDER_PATTERN.search(text)
+    leftover = PLACEHOLDER_TOKEN_PATTERN.search(text)
     if leftover:
         print(
             f"error: unreplaced placeholder {leftover.group(0)} remains "
@@ -256,7 +303,7 @@ def main():
             file=sys.stderr,
         )
         return 1
-    parsed = json.loads(text)
+    parsed = strict_loads(text)
     checks = (
         (parsed.get("apis"), [args.api_name], "apis"),
         (parsed.get("docs"), docs_url, "docs"),

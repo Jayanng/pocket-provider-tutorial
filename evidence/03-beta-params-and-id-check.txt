@@ -179,7 +179,7 @@ Raw stderr:
 rpc error: code = NotFound desc = service ID not found: "text-fingerprint-your-unique-suffix"
 Note: This exact stderr line naming the requested ID is the only result register.sh counts as free, and only as the sole result: exit status exactly 1, empty stdout, and stderr consisting of exactly this one line allowing only a final newline. Extra warnings, duplicate lines, trailing content, the line on stdout, or any other status abort without broadcast. --node tcp://127.0.0.1:26657 is the author's sandbox RPC forwarder; a normal machine omits it.
 
-## API name claim check with pagination total
+## API name claim check re-run with pagination total
 
 Date: 2026-12-11
 Working directory: /home/hatch/workspace/pocket-provider-s2-cc-05
@@ -191,4 +191,4 @@ checked 144 services on beta (15 without a card); text-fingerprint-api claimed b
 ok: text-fingerprint-api is claimed only by text-fingerprint-v1 on beta
 Raw stderr:
 (empty)
-Note: The checker passes --page-count-total on every registry page and requires pagination metadata with a valid total on every page, so the total and pagination fail-closed checks engage against live responses.
+Note: This block is a re-run of the API name claim check above, kept to prove the pagination-total hardening against live responses. The checker passes --page-count-total on every registry page and requires pagination metadata with a valid total on every page, so the total and pagination fail-closed checks engage against live responses.

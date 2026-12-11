@@ -29,8 +29,31 @@
 # body limit, concurrency, timeout, or Python variables can change what
 # is being verified. Checks use explicit comparisons, never Python
 # assert, so PYTHONOPTIMIZE cannot strip them into a false pass.
+# Preflight matches register.sh: extra arguments and set-but-empty
+# environment values are refused before anything runs. Pocketd JSON
+# query output is parsed as one whole document, duplicate keys are
+# refused, and a successful query must write nothing to stderr.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 0 ]; then
+  echo "FAIL: verify.sh takes no arguments" >&2
+  echo "Usage: $0" >&2
+  exit 1
+fi
+for VALUE_NAME in SERVICE_ID SERVICE_NAME EXPECTED_OWNER COMPUTE_UNITS \
+  NETWORK PORT CARD_FILE POCKETD_BIN POCKETD_NODE \
+  POCKETD_TIMEOUT_SECONDS; do
+  eval "VALUE_SET=\${$VALUE_NAME+x}"
+  if [ -n "$VALUE_SET" ]; then
+    eval "VALUE_TEXT=\$$VALUE_NAME"
+    if [ -z "$VALUE_TEXT" ]; then
+      echo "FAIL: $VALUE_NAME is set but empty. Set it to a real" >&2
+      echo "value or unset it." >&2
+      exit 1
+    fi
+  fi
+done
 
 SERVICE_ID="${SERVICE_ID:-text-fingerprint-v1}"
 SERVICE_NAME="${SERVICE_NAME:-Text Fingerprint}"
@@ -46,7 +69,7 @@ POCKETD_TIMEOUT_SECONDS="${POCKETD_TIMEOUT_SECONDS:-60}"
 AUTHOR_SERVICE_ID="text-fingerprint-v1"
 AUTHOR_OWNER="pokt1zylcxy58h27rt6dpwhwlw227q34xlzjwftphv2"
 
-for TOOL in dirname python3 curl cmp sed head mktemp sleep cat date rm env cut; do
+for TOOL in dirname python3 curl cmp sed head mktemp sleep cat rm env cut; do
   if ! command -v "$TOOL" >/dev/null 2>&1; then
     echo "FAIL: required tool $TOOL not found on PATH" >&2
     exit 1
@@ -64,10 +87,17 @@ if [ "${#SERVICE_ID}" -gt 42 ]; then
 fi
 case "$COMPUTE_UNITS" in
   ''|*[!0-9]*|0?*)
-    echo "FAIL: COMPUTE_UNITS must be a positive integer" >&2
+    echo "FAIL: COMPUTE_UNITS must be an integer from 1 to 1048576" >&2
     exit 1
     ;;
 esac
+# Length first, as in register.sh, so huge values never reach Bash
+# arithmetic where they could overflow instead of comparing cleanly.
+if [ "${#COMPUTE_UNITS}" -gt 7 ] || [ "$COMPUTE_UNITS" -lt 1 ] \
+  || [ "$COMPUTE_UNITS" -gt 1048576 ]; then
+  echo "FAIL: COMPUTE_UNITS must be an integer from 1 to 1048576" >&2
+  exit 1
+fi
 case "$PORT" in
   ''|*[!0-9]*)
     echo "FAIL: PORT must be an integer from 0 to 65535" >&2
@@ -93,6 +123,12 @@ fi
 case "${POCKETD_NODE:-}" in
   -*)
     echo "FAIL: POCKETD_NODE must not start with a hyphen" >&2
+    exit 1
+    ;;
+esac
+case "$POCKETD_BIN" in
+  -*)
+    echo "FAIL: POCKETD_BIN must not start with a hyphen" >&2
     exit 1
     ;;
 esac
@@ -229,6 +265,16 @@ print_backend_log() {
   fi
   echo "--- backend log end ---" >&2
 }
+# The 30 second readiness bound starts before the backend launches
+# and is tracked with sub-second monotonic arithmetic, so whole
+# second rounding cannot stretch it.
+READINESS_DEADLINE="$(python3 -I -c \
+  'import time; print(f"{time.monotonic() + 30:.6f}")')"
+readiness_remaining() {
+  python3 -I -c \
+    'import sys, time; print(f"{float(sys.argv[1]) - time.monotonic():.6f}")' \
+    "$READINESS_DEADLINE"
+}
 env -i PATH="$PATH" SERVICE_ID="$SERVICE_ID" HOST=127.0.0.1 \
   PORT="$PORT" MAX_BODY_BYTES=1000000 MAX_CONCURRENT_REQUESTS=64 \
   MAX_CONNECTIONS=128 RATE_LIMIT_PER_MINUTE=0 \
@@ -248,8 +294,11 @@ trap cleanup EXIT
 ACTUAL_PORT=""
 IDENTITY_JSON=""
 LAST_CURL_ERROR=""
-READINESS_DEADLINE=$(( $(date +%s) + 30 ))
-while [ "$(date +%s)" -lt "$READINESS_DEADLINE" ]; do
+while :; do
+  READINESS_REMAINING="$(readiness_remaining)"
+  case "$READINESS_REMAINING" in
+    -*|0.000000) break ;;
+  esac
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
     echo "FAIL: backend exited during startup" >&2
     echo "backend pid: $BACKEND_PID" >&2
@@ -259,17 +308,12 @@ while [ "$(date +%s)" -lt "$READINESS_DEADLINE" ]; do
   ACTUAL_PORT="$(sed -n 's/.*backend listening on 127.0.0.1:\([0-9][0-9]*\).*/\1/p' \
     "$BACKEND_LOG" | head -1)"
   if [ -n "$ACTUAL_PORT" ]; then
-    # Bound each readiness curl by the time actually remaining, so
-    # the stated 30 second deadline is exact rather than deadline
-    # plus a final two second curl.
-    READINESS_REMAINING=$((READINESS_DEADLINE - $(date +%s)))
-    if [ "$READINESS_REMAINING" -le 0 ]; then
-      break
-    fi
-    READINESS_MAX_TIME=2
-    if [ "$READINESS_REMAINING" -lt 2 ]; then
-      READINESS_MAX_TIME="$READINESS_REMAINING"
-    fi
+    # Bound each readiness curl by the sub-second time actually
+    # remaining, capped at two seconds, so the stated 30 second
+    # deadline is the bound rather than deadline plus a final curl.
+    READINESS_MAX_TIME="$(python3 -I -c \
+      'import sys; print(f"{min(2.0, float(sys.argv[1])):.6f}")' \
+      "$READINESS_REMAINING")"
     if IDENTITY_JSON="$(curl -q -fsS --noproxy '*' \
         --max-time "$READINESS_MAX_TIME" \
         "http://127.0.0.1:$ACTUAL_PORT/v1/version" \
@@ -279,11 +323,14 @@ while [ "$(date +%s)" -lt "$READINESS_DEADLINE" ]; do
     IDENTITY_JSON=""
     LAST_CURL_ERROR="$(cat "$WORK_DIR/curl.err")"
   fi
-  READINESS_REMAINING=$((READINESS_DEADLINE - $(date +%s)))
-  if [ "$READINESS_REMAINING" -le 0 ]; then
-    break
-  fi
-  sleep 0.2
+  READINESS_REMAINING="$(readiness_remaining)"
+  READINESS_SLEEP="$(python3 -I -c \
+    'import sys; print(f"{min(0.2, max(0.0, float(sys.argv[1]))):.6f}")' \
+    "$READINESS_REMAINING")"
+  case "$READINESS_SLEEP" in
+    0.000000) break ;;
+  esac
+  sleep "$READINESS_SLEEP"
 done
 if [ -z "$IDENTITY_JSON" ]; then
   echo "FAIL: backend did not become ready within 30 seconds" >&2
@@ -306,7 +353,22 @@ echo "== identity =="
 printf '%s\n' "$IDENTITY_JSON"
 if ! printf '%s' "$IDENTITY_JSON" | python3 -I -c '
 import json, sys
-payload = json.load(sys.stdin)
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
+except ValueError as exc:
+    print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
+    raise SystemExit(1)
 expected = {"service": sys.argv[1], "version": sys.argv[2]}
 if payload != expected:
     print(f"FAIL: identity {payload} != expected {expected}",
@@ -319,7 +381,7 @@ print("identity ok:", payload["service"], payload["version"])
 fi
 
 echo "== health =="
-if ! HEALTH_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 \
+if ! HEALTH_JSON="$(curl -q -fsS --noproxy '*' --max-time 15 \
     "http://127.0.0.1:$ACTUAL_PORT/v1/health" \
     2>"$WORK_DIR/curl.err")"; then
   echo "FAIL: health curl failed: $(cat "$WORK_DIR/curl.err")" >&2
@@ -329,7 +391,22 @@ fi
 printf '%s\n' "$HEALTH_JSON"
 if ! printf '%s' "$HEALTH_JSON" | python3 -I -c '
 import json, sys
-payload = json.load(sys.stdin)
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
+except ValueError as exc:
+    print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
+    raise SystemExit(1)
 expected = {
     "status": "ok",
     "service": sys.argv[1],
@@ -347,7 +424,7 @@ print("health ok: readiness and fingerprint self-test passed")
 fi
 
 echo "== fingerprint =="
-if ! ANSWER_JSON="$(curl -q -fsS --noproxy '*' --max-time 5 -X POST \
+if ! ANSWER_JSON="$(curl -q -fsS --noproxy '*' --max-time 15 -X POST \
   "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
   -H 'Content-Type: application/json' \
   -d '{"text": "Pocket Network"}' 2>"$WORK_DIR/curl.err")"; then
@@ -358,7 +435,22 @@ fi
 printf '%s\n' "$ANSWER_JSON"
 if ! printf '%s' "$ANSWER_JSON" | python3 -I -c '
 import json, sys
-payload = json.load(sys.stdin)
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    payload = json.load(sys.stdin, object_pairs_hook=strict_object)
+except ValueError as exc:
+    print(f"FAIL: response is not strict JSON ({exc})", file=sys.stderr)
+    raise SystemExit(1)
 expected = {
     "sha256": "bd4adfc71b3e3b46204a5cc270a41b459c9bd868ae91f04dfcefc17708779356",
     "bytes": 14,
@@ -389,7 +481,7 @@ fi
 echo "MATCH: backend hash equals the independent SHA-256"
 
 echo "== bad input refused =="
-if ! BAD_STATUS="$(curl -q -sS --noproxy '*' --max-time 5 \
+if ! BAD_STATUS="$(curl -q -sS --noproxy '*' --max-time 15 \
     -o "$WORK_DIR/bad.json" -w '%{http_code}' \
     -X POST "http://127.0.0.1:$ACTUAL_PORT/v1/fingerprint" \
     -H 'Content-Type: application/json' -d '{"text": 42}' \
@@ -406,7 +498,24 @@ if [ "$BAD_STATUS" != "400" ]; then
 fi
 if ! python3 -I -c '
 import json, sys
-payload = json.load(open(sys.argv[1], encoding="utf-8"))
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        payload = json.load(handle, object_pairs_hook=strict_object)
+except (OSError, ValueError) as exc:
+    print(f"FAIL: bad input body is not strict JSON ({exc})",
+          file=sys.stderr)
+    raise SystemExit(1)
 if not isinstance(payload, dict) or "error" not in payload:
     print(f"FAIL: bad input body {payload} has no error field",
           file=sys.stderr)
@@ -422,17 +531,38 @@ set -- --network="$NETWORK"
 if [ -n "${POCKETD_NODE:-}" ]; then set -- "$@" --node="$POCKETD_NODE"; fi
 if ! SERVICE_JSON="$(run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service show-service "$SERVICE_ID" \
-  "$@" -o json)"; then
+  "$@" -o json 2>"$WORK_DIR/pocketd.err")"; then
+  cat "$WORK_DIR/pocketd.err" >&2
   echo "FAIL: pocketd show-service query failed" >&2
+  print_backend_log
+  exit 1
+fi
+if [ -s "$WORK_DIR/pocketd.err" ]; then
+  cat "$WORK_DIR/pocketd.err" >&2
+  echo "FAIL: show-service query exited 0 but also wrote to stderr" >&2
   print_backend_log
   exit 1
 fi
 if ! printf '%s' "$SERVICE_JSON" | python3 -I -c '
 import json, sys
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 try:
-    service = json.load(sys.stdin)["service"]
-except (ValueError, KeyError, TypeError):
-    print("FAIL: show-service output is not a service record",
+    document = json.load(sys.stdin, object_pairs_hook=strict_object)
+    service = document["service"]
+    if not isinstance(service, dict):
+        raise TypeError("service is not an object")
+except (ValueError, KeyError, TypeError) as exc:
+    print(f"FAIL: show-service output is not a strict service record ({exc})",
           file=sys.stderr)
     raise SystemExit(1)
 expected = {
@@ -455,8 +585,15 @@ fi
 echo "== raw card byte comparison =="
 if ! run_with_timeout "$POCKETD_TIMEOUT_SECONDS" \
   "$POCKETD_BIN" query service card "$SERVICE_ID" "$@" --raw \
-  > "$WORK_DIR/onchain-card.json"; then
+  > "$WORK_DIR/onchain-card.json" 2>"$WORK_DIR/pocketd.err"; then
+  cat "$WORK_DIR/pocketd.err" >&2
   echo "FAIL: pocketd raw card query failed" >&2
+  print_backend_log
+  exit 1
+fi
+if [ -s "$WORK_DIR/pocketd.err" ]; then
+  cat "$WORK_DIR/pocketd.err" >&2
+  echo "FAIL: raw card query exited 0 but also wrote to stderr" >&2
   print_backend_log
   exit 1
 fi

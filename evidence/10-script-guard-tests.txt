@@ -1,6 +1,6 @@
 # Evidence 10: register, verify, make-card, check-api-name, and deploy guard tests
 
-The full script guard suite against fake pocketd binaries, so nothing broadcasts. It covers sole-result NotFound classification, strict transaction polling, fail-closed safety switches, keyring allowlist, gas price cap, card gate defects, make-card placeholder refusal and output safety, balance pagination totals and page keys, bech32 checksum checks, update repricing guard, broadcast recovery, dry-run symlink refusal, verify under PYTHONOPTIMIZE, deploy placeholder checks, and check-api-name pagination.
+The full script guard suite against fake pocketd binaries, so nothing broadcasts. Every fake JSON response is pretty-printed across multiple lines, the shape real pocketd uses for query output. It covers pretty-printed balance registration and paginated dry run, duplicate JSON key refusal on every surface, CRLF NotFound refusal, stderr-on-success refusal, sole-result NotFound classification, strict transaction polling, fail-closed safety switches, keyring allowlist, gas price cap, card gate defects, make-card placeholder refusal and output safety, balance pagination totals and page keys, bech32 checksum checks, update repricing guard, broadcast recovery, dry-run symlink refusal, verify under PYTHONOPTIMIZE, verify preflight parity, cross-tool rule alignment, the exact README preparation block simulation, deploy placeholder checks, and check-api-name pagination.
 
 ## Script tests
 
@@ -460,7 +460,116 @@ ok: deploy check missing file named
 ok: deploy check grep error fails closed
 ok: deploy grep error is named as a check failure
 ok: deploy grep error never passes
+ok: fake pocketd balance output is pretty-printed multi-line JSON
+ok: pretty-printed balance registration succeeds
+ok: pretty balance announced before broadcast
+ok: pretty-printed paginated balance dry run succeeds
+ok: pretty paginated dry run broadcast nothing
+ok: duplicate show-service owner refused
+ok: duplicate show-service owner broadcast nothing
+ok: duplicate owner does not announce a free ID
+ok: balance duplicate-total refused
+ok: balance duplicate-total broadcast nothing
+ok: balance duplicate-amount refused
+ok: balance duplicate-amount broadcast nothing
+ok: balance huge-numeric-total refused
+ok: balance huge-numeric-total broadcast nothing
+ok: duplicate add_service_fee amount refused
+ok: duplicate fee amount broadcast nothing
+ok: duplicate broadcast txhash refused
+ok: duplicate txhash warns against blind retry
+ok: duplicate broadcast txhash never polled query tx
+ok: query tx duplicate-code never commits
+ok: query tx duplicate-code prints no commitment
+ok: query tx duplicate-height never commits
+ok: query tx duplicate-height prints no commitment
+ok: query tx huge-numeric-height never commits
+ok: query tx huge-numeric-height prints no commitment
+ok: query tx huge-string-height never commits
+ok: query tx huge-string-height prints no commitment
+ok: query tx stderr-success never commits
+ok: query tx stderr-success prints no commitment
+ok: check-api-name duplicate-total exits 2
+ok: check-api-name duplicate-total never reports free
+ok: check-api-name stderr-success exits 2
+ok: check-api-name stderr-success never reports free
+ok: verify duplicate owner fails
+ok: verify duplicate owner never reaches PASS
+ok: params stderr on success refused
+ok: params stderr broadcast nothing
+ok: balance stderr on success refused
+ok: balance stderr broadcast nothing
+ok: verify show-stderr fails
+ok: verify show-stderr never reaches PASS
+ok: verify card-stderr fails
+ok: verify card-stderr never reaches PASS
+ok: CRLF NotFound refused
+ok: CRLF NotFound broadcast nothing
+ok: CRLF NotFound does not announce a free ID
+ok: nonzero broadcast code commits only through query tx
+ok: query tx commitment printed
+ok: verify extra CLI argument refused
+ok: verify extra argument named
+ok: verify set-but-empty SERVICE_ID refused
+ok: verify set-but-empty SERVICE_ID named
+ok: verify set-but-empty SERVICE_NAME refused
+ok: verify set-but-empty SERVICE_NAME named
+ok: verify set-but-empty EXPECTED_OWNER refused
+ok: verify set-but-empty EXPECTED_OWNER named
+ok: verify set-but-empty COMPUTE_UNITS refused
+ok: verify set-but-empty COMPUTE_UNITS named
+ok: verify set-but-empty NETWORK refused
+ok: verify set-but-empty NETWORK named
+ok: verify set-but-empty PORT refused
+ok: verify set-but-empty PORT named
+ok: verify set-but-empty CARD_FILE refused
+ok: verify set-but-empty CARD_FILE named
+ok: verify set-but-empty POCKETD_BIN refused
+ok: verify set-but-empty POCKETD_BIN named
+ok: verify set-but-empty POCKETD_NODE refused
+ok: verify set-but-empty POCKETD_NODE named
+ok: verify set-but-empty POCKETD_TIMEOUT_SECONDS refused
+ok: verify set-but-empty POCKETD_TIMEOUT_SECONDS named
+ok: verify COMPUTE_UNITS=0 refused
+ok: verify COMPUTE_UNITS=0 range named
+ok: verify COMPUTE_UNITS=1048577 refused
+ok: verify COMPUTE_UNITS=1048577 range named
+ok: verify COMPUTE_UNITS=99999999999999999999999 refused
+ok: verify COMPUTE_UNITS=99999999999999999999999 range named
+ok: make-card refuses 65 character API name
+ok: check-api-name refuses 65 character API name
+ok: check-api-name overlong name never free
+ok: check-api-name refuses placeholder API name
+ok: check-api-name placeholder name never free
+ok: make-card refuses mixed-case placeholder service ID
+ok: register refuses mixed-case placeholder service ID
+ok: mixed-case placeholder refused before any pocketd call
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: README preparation block extracted exactly
+ok: README preparation block refuses unset variables
+ok: preparation refusal names the empty variable
+ok: preparation refusal prints no success line
+ok: preparation refusal changed no deployment file
+ok: README preparation block refuses localhost
+ok: localhost refusal prints no success line
+ok: localhost refusal changed no deployment file
+ok: README preparation block accepts valid variables
+ok: valid preparation prints no placeholders left
+ok: valid preparation substituted hostname and service ID
 PASS: all script tests passed
 Raw stderr:
 (empty)
-
