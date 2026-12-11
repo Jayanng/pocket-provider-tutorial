@@ -1,6 +1,6 @@
 # Evidence 11: clean reproduction from a fresh clone
 
-The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 2ec1bae1c516f538684a5e6d34c15cc1b913ce24, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path and POCKETD_NODE is the local RPC forwarder. A normal machine uses pocketd on PATH and omits the node override. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
+The repo was cloned fresh to /tmp/pocket-provider-clean-clone at commit 6cd603973b190b69d39f4e128fcc47e6ecd9a084, the final code commit for this audit round. The clone command, HEAD, and clean status are recorded below. Backend tests, script guard tests, and the live Beta verification ran there with the exact environment recorded per command. The live verification needs network access and pocketd. In this sandbox POCKETD_BIN is the exact sandbox pocketd path; no node override was needed or used. A normal machine uses pocketd on PATH. The evidence-only commit that adds this file sits on top of the recorded final code commit and changes no code, README claim, test, or config, so this reproduction proves the exact final code and README tree.
 
 ## Clone command
 
@@ -25,7 +25,7 @@ Environment: inherited, no overrides
 Argv: git rev-parse HEAD
 Exit status: 0
 Raw stdout:
-2ec1bae1c516f538684a5e6d34c15cc1b913ce24
+6cd603973b190b69d39f4e128fcc47e6ecd9a084
 Raw stderr:
 (empty)
 
@@ -37,94 +37,130 @@ Environment: inherited, no overrides
 Argv: git status --porcelain
 Exit status: 0
 Raw stdout:
-(empty: clean tree)
+(empty)
 Raw stderr:
 (empty)
 
-## Backend tests in a fresh clone
+Note: Empty output: the clone was clean before the test runs.
+
+## Backend tests
 
 Date: 2026-12-11
 Working directory: /tmp/pocket-provider-clean-clone
 Environment: inherited, no overrides
-Argv: /usr/bin/python3 -m unittest discover -s tests
+Argv: python3 -m unittest discover -s tests -v
 Exit status: 0
 Raw stdout:
 (empty)
 Raw stderr:
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.447}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.847}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.177}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.33}
-.{"method": "", "path": "", "status": 503, "duration_ms": 0.254, "event": "connection_limit"}
-{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.395}
-{"method": "", "path": "", "status": 503, "duration_ms": 0.662, "event": "connection_limit"}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.247}
-.{"method": "", "path": "", "status": 503, "duration_ms": 50.15, "event": "connection_limit"}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.472}
-{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.154}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.57}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.174}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.132}
-{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.125}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.141}
-{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.14}
-{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.195}
-{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.156}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.298}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.164}
-.{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.355}
-{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.27}
-{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.24}
-{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.235}
-{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.349}
-{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.11}
-{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.285}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.168}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.119}
-.{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.134}
-{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.125}
-{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.156}
-.{"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.095}
-.{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.214}
-.{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.18}
-..{"method": "", "path": "", "status": 505, "duration_ms": 0.3}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.43}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.164}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.303}
-.{"method": "", "path": "", "status": 400, "duration_ms": 0.217}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.138}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.177}
-{"method": "", "path": "", "status": 400, "duration_ms": 0.114}
-.{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.226}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.157}
-{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.178}
-..{"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.13}
-...{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.218}
-{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.347}
-{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.337}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.306}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.268}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.24}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.215}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.222}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.296}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.337}
-{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.124}
-{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.271}
+test_access_log_covers_parse_errors_and_connection_limit (test_backend.BackendTest.test_access_log_covers_parse_errors_and_connection_limit) ... ok
+test_bad_input_is_json_400 (test_backend.BackendTest.test_bad_input_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.394}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.445}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.169}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.183}
+ok
+test_connection_limit_with_slow_client_then_release (test_backend.BackendTest.test_connection_limit_with_slow_client_then_release) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.172, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 499, "duration_ms": 0.243}
+{"method": "", "path": "", "status": 503, "duration_ms": 0.395, "event": "connection_limit"}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.232}
+ok
+test_connection_slots_refuse_without_a_thread (test_backend.BackendTest.test_connection_slots_refuse_without_a_thread) ... {"method": "", "path": "", "status": 503, "duration_ms": 50.188, "event": "connection_limit"}
+ok
+test_content_type_required (test_backend.BackendTest.test_content_type_required) ... {"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.471}
+ok
+test_declared_oversize_body_refused_before_read (test_backend.BackendTest.test_declared_oversize_body_refused_before_read) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.17}
+ok
+test_deeply_nested_json_is_json_400 (test_backend.BackendTest.test_deeply_nested_json_is_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 1.797}
+ok
+test_duplicate_content_length_refused (test_backend.BackendTest.test_duplicate_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.197}
+ok
+test_duplicate_content_type_refused (test_backend.BackendTest.test_duplicate_content_type_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.157}
+{"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.116}
+ok
+test_early_errors_with_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_early_errors_with_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.118}
+{"method": "POST", "path": "/v1/fingerprint", "status": 415, "duration_ms": 0.138}
+{"method": "POST", "path": "/nope", "status": 404, "duration_ms": 0.183}
+{"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.133}
+ok
+test_empty_and_unicode_text (test_backend.BackendTest.test_empty_and_unicode_text) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.414}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.363}
+ok
+test_every_method_and_error_is_json (test_backend.BackendTest.test_every_method_and_error_is_json) ... {"method": "PUT", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.273}
+{"method": "PATCH", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.126}
+{"method": "DELETE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.301}
+{"method": "OPTIONS", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.271}
+{"method": "TRACE", "path": "/v1/fingerprint", "status": 405, "duration_ms": 0.285}
+{"method": "GET", "path": "/nope", "status": 404, "duration_ms": 0.12}
+{"method": "BREW", "path": "/v1/health", "status": 501, "duration_ms": 0.264}
+ok
+test_expect_100_continue_gets_no_interim_response (test_backend.BackendTest.test_expect_100_continue_gets_no_interim_response) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.177}
+ok
+test_fingerprint_exact_fields (test_backend.BackendTest.test_fingerprint_exact_fields) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.168}
+ok
+test_get_with_body_refused_and_pipeline_does_not_desync (test_backend.BackendTest.test_get_with_body_refused_and_pipeline_does_not_desync) ... {"method": "GET", "path": "/v1/health", "status": 400, "duration_ms": 0.149}
+{"method": "GET", "path": "/v1/version", "status": 400, "duration_ms": 0.146}
+{"method": "GET", "path": "/", "status": 400, "duration_ms": 0.142}
+ok
+test_head_has_headers_and_no_body (test_backend.BackendTest.test_head_has_headers_and_no_body) ... {"method": "HEAD", "path": "/v1/health", "status": 405, "duration_ms": 0.111}
+ok
+test_health_proves_fingerprint_path (test_backend.BackendTest.test_health_proves_fingerprint_path) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.288}
+ok
+test_identity_probe_pins_service_id (test_backend.BackendTest.test_identity_probe_pins_service_id) ... {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.319}
+ok
+test_invalid_config_exits_cleanly (test_backend.BackendTest.test_invalid_config_exits_cleanly) ... ok
+test_invalid_http_version_single_json_error_then_close (test_backend.BackendTest.test_invalid_http_version_single_json_error_then_close) ... {"method": "", "path": "", "status": 505, "duration_ms": 0.334}
+ok
+test_malformed_json_and_surrogate_are_json_400 (test_backend.BackendTest.test_malformed_json_and_surrogate_are_json_400) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.405}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.165}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.15}
+ok
+test_malformed_request_line_single_json_error_then_close (test_backend.BackendTest.test_malformed_request_line_single_json_error_then_close) ... {"method": "", "path": "", "status": 400, "duration_ms": 0.148}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.136}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.155}
+{"method": "", "path": "", "status": 400, "duration_ms": 0.169}
+ok
+test_negative_and_invalid_content_length_refused (test_backend.BackendTest.test_negative_and_invalid_content_length_refused) ... {"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.144}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.191}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.192}
+{"method": "POST", "path": "/v1/fingerprint", "status": 400, "duration_ms": 0.155}
+ok
+test_openapi_matches_backend (test_backend.BackendTest.test_openapi_matches_backend) ... ok
+test_oversize_body_and_pipeline_do_not_desync (test_backend.BackendTest.test_oversize_body_and_pipeline_do_not_desync) ... {"method": "POST", "path": "/v1/fingerprint", "status": 413, "duration_ms": 0.138}
+ok
+test_rate_limit_identities_are_capped (test_backend.BackendTest.test_rate_limit_identities_are_capped) ... ok
+test_rate_limit_identities_expire (test_backend.BackendTest.test_rate_limit_identities_expire) ... ok
+test_rate_limit_when_enabled_and_probes_exempt (test_backend.BackendTest.test_rate_limit_when_enabled_and_probes_exempt) ... {"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.356}
+{"method": "POST", "path": "/v1/fingerprint", "status": 200, "duration_ms": 0.157}
+{"method": "POST", "path": "/v1/fingerprint", "status": 429, "duration_ms": 0.26}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.276}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.114}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.184}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.221}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.119}
 {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.117}
-.{"method": "", "path": "", "status": 503, "duration_ms": 0.13, "event": "connection_limit"}
-.{"method": "GET", "path": "/", "status": 200, "duration_ms": 0.446}
-...{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.271}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.275}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.253}
+{"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.133}
+{"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.11}
+ok
+test_reject_drain_is_capped_with_continuous_sender (test_backend.BackendTest.test_reject_drain_is_capped_with_continuous_sender) ... {"method": "", "path": "", "status": 503, "duration_ms": 0.077, "event": "connection_limit"}
+ok
+test_root_endpoint (test_backend.BackendTest.test_root_endpoint) ... {"method": "GET", "path": "/", "status": 200, "duration_ms": 0.379}
+ok
+test_server_bind_never_reverse_resolves_the_bind_host (test_backend.BackendTest.test_server_bind_never_reverse_resolves_the_bind_host) ... ok
+test_slow_trickle_hits_overall_request_deadline (test_backend.BackendTest.test_slow_trickle_hits_overall_request_deadline) ... ok
+test_successful_pipelined_requests_still_work (test_backend.BackendTest.test_successful_pipelined_requests_still_work) ... {"method": "GET", "path": "/v1/health", "status": 200, "duration_ms": 0.241}
 {"method": "GET", "path": "/v1/version", "status": 200, "duration_ms": 0.087}
-.{"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.297}
-.
+ok
+test_unknown_method_with_body_single_json_error_then_close (test_backend.BackendTest.test_unknown_method_with_body_single_json_error_then_close) ... {"method": "BREW", "path": "/v1/fingerprint", "status": 501, "duration_ms": 0.319}
+ok
+
 ----------------------------------------------------------------------
-Ran 34 tests in 5.219s
+Ran 34 tests in 5.069s
 
 OK
 
-## Script tests in a fresh clone
+## Script guard tests
 
 Date: 2026-12-11
 Working directory: /tmp/pocket-provider-clean-clone
@@ -582,15 +618,127 @@ ok: deploy check missing file named
 ok: deploy check grep error fails closed
 ok: deploy grep error is named as a check failure
 ok: deploy grep error never passes
+ok: fake pocketd balance output is pretty-printed multi-line JSON
+ok: pretty-printed balance registration succeeds
+ok: pretty balance announced before broadcast
+ok: pretty-printed paginated balance dry run succeeds
+ok: pretty paginated dry run broadcast nothing
+ok: duplicate show-service owner refused
+ok: duplicate show-service owner broadcast nothing
+ok: duplicate owner does not announce a free ID
+ok: balance duplicate-total refused
+ok: balance duplicate-total broadcast nothing
+ok: balance duplicate-amount refused
+ok: balance duplicate-amount broadcast nothing
+ok: balance huge-numeric-total refused
+ok: balance huge-numeric-total broadcast nothing
+ok: duplicate add_service_fee amount refused
+ok: duplicate fee amount broadcast nothing
+ok: duplicate broadcast txhash refused
+ok: duplicate txhash warns against blind retry
+ok: duplicate broadcast txhash never polled query tx
+ok: query tx duplicate-code never commits
+ok: query tx duplicate-code prints no commitment
+ok: query tx duplicate-height never commits
+ok: query tx duplicate-height prints no commitment
+ok: query tx huge-numeric-height never commits
+ok: query tx huge-numeric-height prints no commitment
+ok: query tx huge-string-height never commits
+ok: query tx huge-string-height prints no commitment
+ok: query tx stderr-success never commits
+ok: query tx stderr-success prints no commitment
+ok: check-api-name duplicate-total exits 2
+ok: check-api-name duplicate-total never reports free
+ok: check-api-name stderr-success exits 2
+ok: check-api-name stderr-success never reports free
+ok: verify duplicate owner fails
+ok: verify duplicate owner never reaches PASS
+ok: params stderr on success refused
+ok: params stderr broadcast nothing
+ok: balance stderr on success refused
+ok: balance stderr broadcast nothing
+ok: verify show-stderr fails
+ok: verify show-stderr never reaches PASS
+ok: verify card-stderr fails
+ok: verify card-stderr never reaches PASS
+ok: CRLF NotFound refused
+ok: CRLF NotFound broadcast nothing
+ok: CRLF NotFound does not announce a free ID
+ok: nonzero broadcast code commits only through query tx
+ok: query tx commitment printed
+ok: verify extra CLI argument refused
+ok: verify extra argument named
+ok: verify set-but-empty SERVICE_ID refused
+ok: verify set-but-empty SERVICE_ID named
+ok: verify set-but-empty SERVICE_NAME refused
+ok: verify set-but-empty SERVICE_NAME named
+ok: verify set-but-empty EXPECTED_OWNER refused
+ok: verify set-but-empty EXPECTED_OWNER named
+ok: verify set-but-empty COMPUTE_UNITS refused
+ok: verify set-but-empty COMPUTE_UNITS named
+ok: verify set-but-empty NETWORK refused
+ok: verify set-but-empty NETWORK named
+ok: verify set-but-empty PORT refused
+ok: verify set-but-empty PORT named
+ok: verify set-but-empty CARD_FILE refused
+ok: verify set-but-empty CARD_FILE named
+ok: verify set-but-empty POCKETD_BIN refused
+ok: verify set-but-empty POCKETD_BIN named
+ok: verify set-but-empty POCKETD_NODE refused
+ok: verify set-but-empty POCKETD_NODE named
+ok: verify set-but-empty POCKETD_TIMEOUT_SECONDS refused
+ok: verify set-but-empty POCKETD_TIMEOUT_SECONDS named
+ok: verify COMPUTE_UNITS=0 refused
+ok: verify COMPUTE_UNITS=0 range named
+ok: verify COMPUTE_UNITS=1048577 refused
+ok: verify COMPUTE_UNITS=1048577 range named
+ok: verify COMPUTE_UNITS=99999999999999999999999 refused
+ok: verify COMPUTE_UNITS=99999999999999999999999 range named
+ok: make-card refuses 65 character API name
+ok: check-api-name refuses 65 character API name
+ok: check-api-name overlong name never free
+ok: check-api-name refuses placeholder API name
+ok: check-api-name placeholder name never free
+ok: make-card refuses mixed-case placeholder service ID
+ok: register refuses mixed-case placeholder service ID
+ok: mixed-case placeholder refused before any pocketd call
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/replace-with-your-text
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/example.org/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/your-domain.com/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/Your-Unique-Suffix/docs
+ok: make-card refuses placeholder in URL path https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: make-card refuses placeholder in spec URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: make-card refuses placeholder in operator URL https://docs.fingerprint-docs.dev/docs?next=replace-with-yours
+ok: README preparation block extracted exactly
+ok: README preparation block refuses unset variables
+ok: preparation refusal names the empty variable
+ok: preparation refusal prints no success line
+ok: preparation refusal changed no deployment file
+ok: README preparation block refuses localhost
+ok: localhost refusal prints no success line
+ok: localhost refusal changed no deployment file
+ok: README preparation block accepts valid variables
+ok: valid preparation prints no placeholders left
+ok: valid preparation substituted hostname and service ID
 PASS: all script tests passed
 Raw stderr:
 (empty)
 
-## Live Beta verification in a fresh clone
+Note: Every fake pocketd JSON response in this run is pretty-printed across multiple lines, the shape real pocketd uses for query output.
+
+## Live Beta verification
 
 Date: 2026-12-11
 Working directory: /tmp/pocket-provider-clean-clone
-Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd, POCKETD_NODE=tcp://127.0.0.1:26657
+Environment: POCKETD_BIN=/home/hatch/workspace/pocket-sage-s2-hi-05/bin/pocketd
 Argv: ./examples/verify.sh
 Exit status: 0
 Raw stdout:
@@ -618,5 +766,5 @@ PASS: backend, identity, health, fingerprint, and on-chain record verified
 Raw stderr:
 (empty)
 
-Note: POCKETD_NODE is the author's sandbox RPC forwarder. A normal machine uses pocketd on PATH and omits the node override.
+Note: Read-only queries against the live Beta service. Nothing was broadcast and no POKT was spent.
 
